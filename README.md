@@ -5,11 +5,15 @@
 <h3 align="center">The hybrid streaming + emulation frontend for your living-room PC</h3>
 
 <p align="center">
+  <a href="https://github.com/ExtraSharpLEGO/umbra/releases"><img alt="Release: 0.1.0-beta" src="https://img.shields.io/badge/release-0.1.0--beta-9d4edd"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-a855f7"></a>
   <img alt="Python 3.8+" src="https://img.shields.io/badge/python-3.8%2B-8a2be2">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Linux-6d2fd6">
   <img alt="Themes" src="https://img.shields.io/badge/themes-21-4b0082">
 </p>
+
+> **0.1.0-beta** — first public build. Expect rough edges; see [CHANGELOG.md](CHANGELOG.md) for what's in it
+> and the known limitations, and open an issue for anything that misbehaves.
 
 ---
 
@@ -253,7 +257,7 @@ python3 launcher.py --set moonlight.mac=aa:bb:cc:dd:ee:ff
 | `POST` | `/api/theme` | `{"theme": "ps2"}` — persists the theme. |
 | `POST` | `/api/rescan` | Rebuild the library and re-fetch missing covers. |
 | `POST` | `/api/power` | `{"action": "shutdown" | "restart" | "desktop"}`. |
-| `GET` | `/api/ping` | `{"ok": true, "version": "1.0.0"}`. |
+| `GET` | `/api/ping` | `{"ok": true, "version": "0.1.0-beta"}`. |
 
 ## Agentic setup (an AI agent over SSH)
 

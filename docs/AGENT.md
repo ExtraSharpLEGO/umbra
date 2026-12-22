@@ -94,7 +94,7 @@ art (rescan re-fetches).
 ```bash
 # Headless check (no window needed) — good over SSH
 UMBRA_HOME=~/.local/share/umbra python3 ~/umbra/launcher.py --web-only &
-curl -s http://127.0.0.1:8720/api/ping          # {"ok": true, "version": "1.0.0"}
+curl -s http://127.0.0.1:8720/api/ping          # {"ok": true, "version": "0.1.0-beta"}
 curl -s http://127.0.0.1:8720/api/state | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d["room_name"], [(s["key"],s["count"]) for s in d["systems"]])'
 ```
 
