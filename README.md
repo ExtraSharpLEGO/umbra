@@ -41,6 +41,12 @@ agent can set up or reconfigure a box over SSH.
   </tr>
 </table>
 
+<p align="center">
+  <a href="docs/media/umbra-demo.mp4"><img src="docs/media/umbra-demo.gif" alt="Umbra demo: home, local games grid, theme switching" width="880"></a>
+</p>
+
+<p align="center"><sub><b>12&nbsp;s demo</b> — home &rarr; local games grid &rarr; switching themes &nbsp;·&nbsp; <a href="docs/media/umbra-demo.mp4">watch the MP4</a></sub></p>
+
 ---
 
 ## Features
