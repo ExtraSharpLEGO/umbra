@@ -1,0 +1,184 @@
+/* ===========================================================================
+   UMBRA — motion layer: animated hero visuals + micro-animations
+   Everything here is transform/opacity driven (compositor friendly).
+   =========================================================================== */
+
+:root { --tile-scrim: rgba(6, 8, 14, .80); }
+
+/* ---------------- ambient drifting orbs ---------------- */
+.bg-orb {
+  position: fixed; z-index: 0; width: 46vw; height: 46vw; border-radius: 50%;
+  pointer-events: none; opacity: .13; will-change: transform;
+  background: radial-gradient(closest-side, var(--accent) 0%, transparent 72%);
+}
+.bg-orb-a { left: -17vw; top: -21vw; animation: orbA 42s ease-in-out infinite alternate; }
+.bg-orb-b { right: -19vw; bottom: -25vw; animation: orbB 54s ease-in-out infinite alternate; }
+@keyframes orbA { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(7vw, 5vw, 0) scale(1.16); } }
+@keyframes orbB { from { transform: translate3d(0, 0, 0) scale(1.08); } to { transform: translate3d(-6vw, -7vw, 0) scale(.94); } }
+
+/* ---------------- view + card entrances ---------------- */
+.home, .sys-wrap, .games-wrap, .settings-wrap { animation: viewIn .3s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes viewIn { from { opacity: 0; transform: translateY(1.4rem); } to { opacity: 1; transform: none; } }
+
+.card, .sys-card, .theme-card {
+  animation: cardIn .36s cubic-bezier(.2, .85, .25, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 26ms);
+}
+@keyframes cardIn { from { opacity: 0; transform: translateY(1.6rem) scale(.96); } }
+
+.focusable { transition: transform .2s cubic-bezier(.22, .9, .32, 1.3), box-shadow .22s ease, border-color .15s ease; }
+
+/* ---------------- focus flourishes ---------------- */
+.card.focused .cover::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, .26) 48%, transparent 64%);
+  animation: shine .85s cubic-bezier(.3, .1, .3, 1) both;
+}
+@keyframes shine { from { transform: translateX(-130%); } to { transform: translateX(130%); } }
+
+.sys-card.focused .sys-bg { animation: sysZoom 6s ease-in-out infinite alternate; }
+@keyframes sysZoom { from { transform: scale(1.08); } to { transform: scale(1.22); } }
+
+.dot.on { animation: dotBreathe 2.8s ease-in-out infinite; }
+@keyframes dotBreathe {
+  0%, 100% { box-shadow: 0 0 0 .18rem rgba(61, 220, 132, .18), 0 0 .6rem var(--ok-glow); }
+  50% { box-shadow: 0 0 0 .3rem rgba(61, 220, 132, .24), 0 0 1.1rem var(--ok-glow); }
+}
+.hints .pad-on { animation: padPulse 2.4s ease-in-out infinite; }
+@keyframes padPulse { 50% { opacity: .55; } }
+
+.modal-panel { animation: modalIn .24s cubic-bezier(.2, .9, .3, 1.15) both; }
+@keyframes modalIn { from { opacity: 0; transform: translateY(1rem) scale(.97); } }
+
+/* tile text always sits above the hero scenes */
+.tile > .tile-kicker, .tile > .tile-title, .tile > .tile-sub, .tile > .tile-meta { position: relative; z-index: 2; }
+
+/* ===========================================================================
+   DIAGONAL COVER CAROUSEL — shared by both hero tiles
+   Multi-row, 30° angled, grayscale art that takes its colour from the theme
+   (grayscale + low opacity over the tile background = tinted by the theme).
+   =========================================================================== */
+.diag-scene {
+  position: absolute; inset: -36% -14%; z-index: 0; overflow: hidden; pointer-events: none;
+  display: flex; flex-direction: column; justify-content: center; gap: 1.05rem;
+  transform: rotate(-30deg) scale(1.04);
+  -webkit-mask-image: radial-gradient(ellipse 72% 84% at 66% 42%, #000 14%, rgba(0, 0, 0, .55) 50%, transparent 80%);
+  mask-image: radial-gradient(ellipse 72% 84% at 66% 42%, #000 14%, rgba(0, 0, 0, .55) 50%, transparent 80%);
+}
+.diag-row { flex: 0 0 auto; overflow: hidden; }
+.diag-track { display: flex; width: max-content; animation: diagSlide linear infinite; }
+@keyframes diagSlide { to { transform: translateX(-50%); } }
+
+.diag-row.r1 .diag-track { animation-duration: 168s; }
+.diag-row.r2 .diag-track { animation-duration: 122s; animation-direction: reverse; }
+.diag-row.r3 .diag-track { animation-duration: 146s; }
+.diag-row.r4 .diag-track { animation-duration: 104s; animation-direction: reverse; }
+.diag-row.r5 .diag-track { animation-duration: 190s; }
+
+.diag-item {
+  position: relative; flex: 0 0 auto; width: 6.4rem; height: 9.6rem; margin-right: 1rem;
+  border-radius: .5rem; background-size: cover; background-position: center;
+  filter: grayscale(1) contrast(1.04) brightness(.94);
+  opacity: .15;
+}
+
+/* PLAY ON PC — Steam library covers (2:3 library capsules), a touch larger */
+.pc-diag .diag-item { width: 7.2rem; height: 10.8rem; margin-right: 1.2rem; }
+
+/* LOCAL EMULATION — the configured systems: representative cover + monogram */
+.em-diag .diag-item.em {
+  width: 5.3rem; height: 7.1rem; margin-right: .9rem; opacity: .26;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .07);
+}
+.em-diag .diag-item.em b {
+  position: absolute; left: 0; right: 0; bottom: .4rem; text-align: center;
+  font-family: var(--font-display, var(--font-label)); font-weight: 800; letter-spacing: .08em;
+  font-size: 1.3rem; line-height: 1; color: #fff; text-shadow: 0 .12rem .45rem rgba(0, 0, 0, .6);
+}
+.em-diag .diag-row.r1 .diag-track { animation-duration: 128s; }
+.em-diag .diag-row.r2 .diag-track { animation-duration: 92s; }
+.em-diag .diag-row.r3 .diag-track { animation-duration: 112s; }
+
+/* light themes: light scrim behind the tiles text (matched to each theme's panel colour) */
+html[data-theme="wii"] { --tile-scrim: rgba(240, 247, 252, .94); }
+html[data-theme="beige"] { --tile-scrim: rgba(232, 222, 200, .94); }
+html[data-theme="ps1"] { --tile-scrim: rgba(216, 216, 220, .94); }
+html[data-theme="win95"] { --tile-scrim: rgba(192, 192, 192, .95); }
+html[data-theme="gameboy"] { --tile-scrim: rgba(155, 188, 15, .95); }
+
+/* light themes need a bit more ink on a pale backdrop to read at all */
+html[data-theme="wii"] .diag-item,
+html[data-theme="beige"] .diag-item,
+html[data-theme="ps1"] .diag-item,
+html[data-theme="win95"] .diag-item,
+html[data-theme="gameboy"] .diag-item { opacity: .24; }
+html[data-theme="gameboy"] .diag-item {
+  filter: grayscale(1) contrast(1.05) sepia(1) hue-rotate(18deg) saturate(3.2) brightness(.92);
+}
+
+
+/* ===========================================================================
+   3D CONSOLE MODELS — systems grid (CSS 3D boxes, spinning)
+   =========================================================================== */
+.sys-stage {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  display: flex; align-items: center; justify-content: center;
+  padding-bottom: 2.7rem; perspective: 46rem;
+}
+.console-shadow {
+  position: absolute; bottom: 2.15rem; left: 50%; width: 9.5rem; height: 1.2rem; margin-left: -4.75rem;
+  border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, .55), transparent 72%);
+  opacity: .85;
+}
+.console-tilt { transform-style: preserve-3d; transform: translateY(var(--dy, 0rem)) rotateX(-16deg); transition: transform .25s ease; }
+.console {
+  position: relative; width: var(--w); height: var(--h);
+  transform-style: preserve-3d;
+  transform: rotateY(-28deg);                 /* resting 3/4 pose while not selected */
+}
+/* only the selected system spins; leaving the card drops the animation so the
+   transform transitions from the live angle back to the -28deg rest pose */
+.sys-card.focused .console { animation: consoleSpin 16s linear infinite; }
+@keyframes consoleSpin { from { transform: rotateY(-28deg); } to { transform: rotateY(332deg); } }
+
+.console .f { position: absolute; left: 50%; top: 50%; display: block; background: var(--c); }
+.console .front  { width: var(--w); height: var(--h); transform: translate(-50%, -50%) translateZ(calc(var(--d) / 2)); }
+.console .back   { width: var(--w); height: var(--h); transform: translate(-50%, -50%) rotateY(180deg) translateZ(calc(var(--d) / 2)); }
+.console .right  { width: var(--d); height: var(--h); transform: translate(-50%, -50%) rotateY(90deg) translateZ(calc(var(--w) / 2)); }
+.console .left   { width: var(--d); height: var(--h); transform: translate(-50%, -50%) rotateY(-90deg) translateZ(calc(var(--w) / 2)); }
+.console .top    { width: var(--w); height: var(--d); transform: translate(-50%, -50%) rotateX(90deg) translateZ(calc(var(--h) / 2)); }
+.console .bottom { width: var(--w); height: var(--d); transform: translate(-50%, -50%) rotateX(-90deg) translateZ(calc(var(--h) / 2)); }
+
+/* face lighting via overlay gradients (no filter — keeps the 3D clean) */
+.console .top    { background-image: linear-gradient(rgba(255, 255, 255, .24), rgba(255, 255, 255, .08)); }
+.console .front  { background-image: linear-gradient(rgba(255, 255, 255, .05), rgba(0, 0, 0, .14)); }
+.console .back   { background-image: linear-gradient(rgba(0, 0, 0, .26), rgba(0, 0, 0, .26)); }
+.console .right, .console .left { background-image: linear-gradient(rgba(0, 0, 0, .22), rgba(0, 0, 0, .34)); }
+.console .bottom { background-image: linear-gradient(rgba(0, 0, 0, .5), rgba(0, 0, 0, .5)); }
+.console .f .d { position: absolute; display: block; }
+.console .part {
+  position: absolute; left: 50%; top: 50%; display: block;
+  width: var(--w); height: var(--h); transform-style: preserve-3d;
+}
+/* stronger face shading so the boxes read as solid objects */
+.console .top    { background-image: linear-gradient(rgba(255, 255, 255, .30), rgba(255, 255, 255, .10)); }
+.console .right, .console .left { background-image: linear-gradient(rgba(0, 0, 0, .30), rgba(0, 0, 0, .42)); }
+
+/* focused card: model leans in a little */
+.sys-card.focused .console-tilt { transform: translateY(var(--dy, 0rem)) rotateX(-16deg) scale(1.1); }
+.sys-card.focused .console-shadow { transform: scale(1.08); }
+
+/* the system tag line (small, replaces the old giant monogram) */
+.sys-tag {
+  font-family: var(--font-label); font-weight: 600; font-size: .72rem;
+  letter-spacing: .22em; color: var(--dim2); text-transform: uppercase;
+}
+/* dampen the old cover-art backdrop so the model is the hero */
+.sys-card .sys-bg { opacity: calc(var(--sys-bg-opacity) * .55); }
+
+
+/* live three.js turntable (real 3D console models) */
+.sys-stage .console-poster {
+  width: 100%; height: 100%; background-size: contain; background-position: center; background-repeat: no-repeat;
+}
+.tt-canvas { display: block; border-radius: .4rem; }

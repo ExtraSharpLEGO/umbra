@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Umbra
+Comment=Umbra living-room launcher (kiosk)
+Exec=/usr/local/bin/umbra-session
+Type=Application
+DesktopNames=KDE

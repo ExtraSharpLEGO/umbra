@@ -1,0 +1,1274 @@
+/* ===========================================================================
+   UMBRA — themes
+   Each block overrides the token set declared in style.css (:root = CARBON).
+   Loaded after style.css; keyed on <html data-theme="…">.
+   =========================================================================== */
+
+/* ===========================================================================
+   1 · PHOSPHOR  — green CRT terminal
+   =========================================================================== */
+html[data-theme="crt"] {
+  color-scheme: dark;
+  --bg: #030904;
+  --bg-glow: radial-gradient(120vw 90vh at 50% 50%, rgba(24,90,45,.22), transparent 70%);
+  --texture: repeating-linear-gradient(0deg, rgba(0,0,0,.42) 0 1px, transparent 1px 3px);
+  --texture-opacity: .6;
+
+  --panel: #07130b; --panel2: #0a1a10;
+  --line: rgba(60,255,120,.16); --line-strong: rgba(60,255,120,.42);
+  --text: #c8ffd8; --dim: rgba(150,255,182,.62); --dim2: rgba(120,255,160,.4);
+  --accent: #3bff77; --accent-soft: rgba(59,255,119,.12); --accent-glow: rgba(59,255,119,.55);
+  --on-accent: #02150a; --ok: #3bff77; --ok-glow: rgba(59,255,119,.7);
+
+  --font-display: 'Fira Code', 'Hack', ui-monospace, monospace;
+  --font-label: 'Fira Code', 'Hack', ui-monospace, monospace;
+  --font-body: 'Fira Code', 'Hack', ui-monospace, monospace;
+  --display-tracking: -.03em; --title-weight: 700; --title-transform: uppercase;
+
+  --r-xl: .25rem; --r-lg: .25rem; --r-md: .2rem; --r-sm: .15rem; --r-chip: .2rem;
+
+  --tile-pc-bg:
+    radial-gradient(90% 120% at 88% -10%, rgba(59,255,119,.24), transparent 55%),
+    linear-gradient(160deg, #0a1c11 0%, #061009 55%, #030904 100%);
+  --tile-games-bg:
+    radial-gradient(100% 110% at 100% 0%, rgba(59,255,119,.14), transparent 60%),
+    linear-gradient(160deg, #0b1a10 0%, #061009 60%, #030803 100%);
+  --tile-small-bg: linear-gradient(160deg, #0a1a10, #040a06);
+  --sys-card-bg: linear-gradient(160deg, #0a1b11, #040a06);
+  --sys-shade: linear-gradient(180deg, rgba(2,8,4,.15) 0%, rgba(2,8,4,.9) 78%);
+  --sys-bg-opacity: .2;
+  --card-bg: #05100a;
+  --cbg-filter: blur(16px) brightness(.35) saturate(.5) hue-rotate(75deg);
+  --placeholder-bg: radial-gradient(120% 100% at 20% 0%, #0e2416, #040b06 70%);
+  --placeholder-text: rgba(140,255,175,.8);
+  --chip-bg: rgba(59,255,119,.05); --chip-text: rgba(150,255,182,.7);
+  --kbd-bg: rgba(59,255,119,.06); --kbd-border: rgba(60,255,120,.4);
+  --modal-bg: linear-gradient(170deg, #0a1a10, #040d07);
+  --modal-scrim: rgba(1,5,2,.82);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(6,30,14,.94), rgba(1,5,2,.98) 70%);
+  --btn-bg: linear-gradient(160deg, #0a1a10, #040a06);
+
+  --focus-lift: 0px;
+  --focus-shadow: 0 0 0 1px var(--accent), 0 0 1.8rem -.2rem var(--accent-glow), inset 0 0 2.4rem rgba(59,255,119,.12);
+  --card-focus-shadow: 0 0 0 1px var(--accent), 0 0 1.6rem -.2rem var(--accent-glow);
+  --tile-border: 1px solid rgba(60,255,120,.22);
+  --text-shadow: 0 0 8px rgba(59,255,119,.35);
+}
+html[data-theme="crt"] .tile-title { font-size: 3.1rem; letter-spacing: -.04em; }
+html[data-theme="crt"] .tile-games .tile-title { font-size: 2.1rem; }
+html[data-theme="crt"] .view-title { font-size: 1.9rem; }
+html[data-theme="crt"] .brand-name { font-size: 1.45rem; letter-spacing: .04em; }
+html[data-theme="crt"] .brand-mark { display: none; }
+html[data-theme="crt"] .brand-sub { letter-spacing: .2em; }
+html[data-theme="crt"] .sys-mono { font-size: 2.1rem; }
+html[data-theme="crt"] .tile-sub,
+html[data-theme="crt"] .card-title { font-size: .95rem; }
+html[data-theme="crt"] .card-title { font-size: .8rem; }
+
+/* ===========================================================================
+   2 · SUNSET GRID  — synthwave neon
+   =========================================================================== */
+html[data-theme="synthwave"] {
+  --bg: #0b0120;
+  --bg-glow:
+    radial-gradient(70vw 50vh at 50% 112%, rgba(255,45,190,.42), transparent 62%),
+    radial-gradient(60vw 45vh at 8% -6%, rgba(32,227,255,.22), transparent 60%),
+    linear-gradient(180deg, rgba(46,0,92,.55) 0%, transparent 55%);
+  --texture:
+    linear-gradient(rgba(32,227,255,.13) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(32,227,255,.13) 1px, transparent 1px);
+  --texture-opacity: .32;
+
+  --line: rgba(255,90,220,.22); --line-strong: rgba(32,227,255,.5);
+  --text: #f9ecff; --dim: rgba(249,236,255,.64); --dim2: rgba(249,236,255,.4);
+  --accent: #ff2fd6; --accent-soft: rgba(255,47,214,.16); --accent-glow: rgba(255,47,214,.85);
+  --ok: #2ff7d6; --ok-glow: rgba(47,247,214,.75);
+
+  --tile-pc-bg:
+    radial-gradient(80% 120% at 88% -10%, rgba(255,47,214,.45), transparent 55%),
+    radial-gradient(70% 90% at 6% 110%, rgba(32,227,255,.3), transparent 60%),
+    linear-gradient(160deg, #2c0752 0%, #170736 60%, #0b0220 100%);
+  --tile-games-bg:
+    radial-gradient(100% 110% at 100% 0%, rgba(32,227,255,.26), transparent 60%),
+    linear-gradient(160deg, #29084c 0%, #150531 60%, #0a021d 100%);
+  --tile-small-bg: linear-gradient(160deg, #24073f, #12052b);
+  --sys-card-bg: linear-gradient(160deg, #27084a, #120530);
+  --sys-shade: linear-gradient(180deg, rgba(10,1,30,.15) 0%, rgba(10,1,30,.88) 78%);
+  --card-bg: #150528;
+  --cbg-filter: blur(18px) brightness(.45) saturate(1.35);
+  --placeholder-bg: radial-gradient(120% 100% at 20% 0%, #3a0a6a, #16052e 70%);
+  --placeholder-text: rgba(255,210,255,.85);
+  --chip-bg: rgba(32,227,255,.07); --chip-text: rgba(220,245,255,.75);
+  --kbd-bg: rgba(255,47,214,.1); --kbd-border: rgba(255,47,214,.45);
+  --modal-bg: linear-gradient(170deg, #25084a, #100528);
+  --modal-scrim: rgba(6,0,16,.78);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(44,10,80,.9), rgba(5,0,14,.97) 70%);
+  --btn-bg: linear-gradient(160deg, #26084a, #13052c);
+
+  --focus-lift: -4px;
+  --focus-shadow: 0 0 0 2px var(--accent), 0 0 4rem -.4rem var(--accent-glow), 0 0 1.5rem rgba(32,227,255,.55), 0 1.6rem 2.6rem -1.4rem rgba(0,0,0,.85);
+  --card-focus-shadow: 0 0 0 2px var(--accent), 0 0 2.8rem -.4rem var(--accent-glow), 0 0 1rem rgba(32,227,255,.5);
+  --tile-border: 1px solid rgba(255,90,220,.28);
+  --text-shadow: 0 0 10px rgba(255,47,214,.28);
+}
+html[data-theme="synthwave"] .tile-title,
+html[data-theme="synthwave"] .view-title { text-shadow: 0 0 .5em rgba(255,47,214,.6), 0 0 1.4em rgba(32,227,255,.35); }
+html[data-theme="synthwave"] .brand-name { text-shadow: 0 0 .5em rgba(255,47,214,.65); }
+
+/* ===========================================================================
+   3 · SWITCH  — flat grey + Joy-Con red
+   =========================================================================== */
+html[data-theme="switch"] {
+  color-scheme: dark;
+  --bg: #2b2b2b;
+  --bg-glow: none;
+  --texture: none; --texture-opacity: 0;
+
+  --line: rgba(255,255,255,.09); --line-strong: rgba(255,255,255,.22);
+  --text: #ffffff; --dim: rgba(255,255,255,.66); --dim2: rgba(255,255,255,.44);
+  --accent: #e60012; --accent-soft: rgba(230,0,18,.22); --accent-glow: rgba(230,0,18,.55);
+  --ok: #33d6a6; --ok-glow: rgba(51,214,166,.6);
+
+  --font-display: 'Inter', system-ui, sans-serif;
+  --font-label: 'Inter', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --display-tracking: -.02em; --title-weight: 800; --title-transform: none;
+
+  --r-xl: .9rem; --r-lg: .8rem; --r-md: .5rem; --r-sm: .3rem; --r-chip: 2rem;
+
+  --tile-pc-bg: radial-gradient(70% 90% at 100% 0%, rgba(230,0,18,.34), transparent 62%), linear-gradient(150deg, #3d3d3d, #2c2c2c);
+  --tile-games-bg: radial-gradient(80% 100% at 100% 0%, rgba(255,255,255,.06), transparent 60%), linear-gradient(150deg, #424242, #303030);
+  --tile-small-bg: linear-gradient(160deg, #3d3d3d, #2c2c2c);
+  --sys-card-bg: linear-gradient(160deg, #3c3c3c, #2a2a2a);
+  --sys-shade: linear-gradient(180deg, rgba(30,30,30,.25) 0%, rgba(30,30,30,.88) 78%);
+  --card-bg: #222222;
+  --cbg-filter: blur(18px) brightness(.5) saturate(1.1);
+  --placeholder-bg: radial-gradient(120% 100% at 20% 0%, #4a4a4a, #2b2b2b 70%);
+  --placeholder-text: rgba(255,255,255,.85);
+  --chip-bg: rgba(255,255,255,.07); --chip-text: rgba(255,255,255,.7);
+  --kbd-bg: rgba(255,255,255,.08); --kbd-border: rgba(255,255,255,.25);
+  --modal-bg: linear-gradient(170deg, #3c3c3c, #2a2a2a);
+  --modal-scrim: rgba(10,10,10,.75);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(56,56,56,.96), rgba(18,18,18,.98) 70%);
+  --btn-bg: linear-gradient(160deg, #3d3d3d, #2c2c2c);
+
+  --focus-lift: -3px;
+  --focus-shadow: 0 0 0 3px var(--accent), 0 .7rem 1.8rem rgba(0,0,0,.65);
+  --card-focus-shadow: 0 0 0 3px var(--accent), 0 .8rem 1.6rem rgba(0,0,0,.65);
+  --tile-border: 1px solid rgba(255,255,255,.08);
+}
+html[data-theme="switch"] .tile-title { font-size: 4.1rem; }
+html[data-theme="switch"] .tile-games .tile-title { font-size: 2.4rem; }
+html[data-theme="switch"] .view-title { font-size: 2.05rem; }
+html[data-theme="switch"] .brand-name { font-size: 1.35rem; letter-spacing: -.01em; }
+html[data-theme="switch"] .brand-sub { letter-spacing: .18em; }
+html[data-theme="switch"] .tile-kicker { letter-spacing: .16em; }
+html[data-theme="switch"] .tile-small { letter-spacing: .12em; font-size: .9rem; }
+html[data-theme="switch"] .sys-mono { font-size: 2.2rem; }
+html[data-theme="switch"] .tile-pc::after { display: none; }
+
+/* ===========================================================================
+   4 · WII  — bright, rounded, sky blue (light theme)
+   =========================================================================== */
+html[data-theme="wii"] {
+  color-scheme: light;
+  --bg: #e9f2f9;
+  --bg-glow:
+    radial-gradient(90vw 70vh at 8% -12%, #ffffff 0%, transparent 62%),
+    radial-gradient(75vw 60vh at 104% 112%, #cfe6f5 0%, transparent 62%);
+  --texture: none; --texture-opacity: 0;
+
+  --panel: #ffffff; --panel2: #f4f9fd;
+  --line: rgba(20,80,110,.14); --line-strong: rgba(20,80,110,.3);
+  --text: #213547; --dim: rgba(33,53,71,.68); --dim2: rgba(33,53,71,.46);
+  --accent: #00a0c6; --accent-soft: rgba(0,160,198,.14); --accent-glow: rgba(0,160,198,.45);
+  --ok: #26bf5e; --ok-glow: rgba(38,191,94,.5);
+
+  --font-display: 'Inter', system-ui, sans-serif;
+  --font-label: 'Inter', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --display-tracking: -.025em; --title-weight: 800; --title-transform: none;
+
+  --r-xl: 1.7rem; --r-lg: 1.3rem; --r-md: .95rem; --r-sm: .5rem; --r-chip: 2rem;
+
+  --tile-pc-bg: linear-gradient(160deg, #ffffff 0%, #dcecf7 100%);
+  --tile-games-bg: linear-gradient(160deg, #ffffff 0%, #e2eef8 100%);
+  --tile-small-bg: linear-gradient(160deg, #ffffff, #dde9f2);
+  --sys-card-bg: linear-gradient(160deg, #ffffff, #dde9f2);
+  --sys-shade: linear-gradient(180deg, rgba(255,255,255,.10) 0%, rgba(238,246,252,.93) 78%);
+  --sys-bg-opacity: .26;
+  --card-bg: #dfe8ef;
+  --cbg-filter: blur(16px) brightness(1.1) saturate(.85) opacity(.3);
+  --placeholder-bg: radial-gradient(120% 100% at 20% 0%, #ffffff, #d8e6f0 70%);
+  --placeholder-text: rgba(33,53,71,.7);
+  --chip-bg: rgba(255,255,255,.85); --chip-text: rgba(33,53,71,.72);
+  --kbd-bg: rgba(255,255,255,.92); --kbd-border: rgba(20,80,110,.28);
+  --modal-bg: linear-gradient(170deg, #ffffff, #e8f1f8);
+  --modal-scrim: rgba(200,222,238,.62);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(255,255,255,.96), rgba(226,238,248,.98) 70%);
+  --btn-bg: linear-gradient(160deg, #ffffff, #dde9f2);
+
+  --focus-lift: -4px;
+  --focus-shadow: 0 0 0 3px var(--accent), 0 1rem 2.2rem -.5rem rgba(0,80,110,.5);
+  --card-focus-shadow: 0 0 0 3px var(--accent), 0 .9rem 1.7rem -.5rem rgba(0,80,110,.45);
+  --tile-border: 1px solid rgba(20,80,110,.1);
+  --text-shadow: none;
+}
+html[data-theme="wii"] .tile-title { font-size: 4.1rem; }
+html[data-theme="wii"] .tile-games .tile-title { font-size: 2.4rem; }
+html[data-theme="wii"] .view-title { font-size: 2.05rem; }
+html[data-theme="wii"] .brand-name { font-size: 1.3rem; letter-spacing: -.02em; }
+html[data-theme="wii"] .brand-mark { color: var(--accent); }
+html[data-theme="wii"] .tile-pc::after { border-color: rgba(0,120,150,.12); box-shadow: 0 0 0 4.5rem rgba(0,120,150,.05), 0 0 0 9rem rgba(0,120,150,.03); }
+html[data-theme="wii"] .tile-small { letter-spacing: .12em; font-size: .9rem; }
+html[data-theme="wii"] .sys-mono { font-size: 2.2rem; }
+
+/* ===========================================================================
+   5 · CROSS MEDIA BAR  — PSP / PS3 XMB
+   =========================================================================== */
+html[data-theme="xmb"] {
+  color-scheme: dark;
+  --bg: #071220;
+  --bg-glow:
+    radial-gradient(120vw 95vh at 50% 125%, rgba(92,172,255,.42), transparent 66%),
+    radial-gradient(70vw 55vh at 88% -8%, rgba(56,120,220,.28), transparent 62%),
+    linear-gradient(180deg, rgba(8,22,40,.6) 0%, transparent 40%);
+  --texture: repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 1px, transparent 1px 140px);
+  --texture-opacity: .7;
+
+  --line: rgba(140,200,255,.14); --line-strong: rgba(140,200,255,.42);
+  --text: #eef6ff; --dim: rgba(232,244,255,.64); --dim2: rgba(232,244,255,.38);
+  --accent: #59b6ff; --accent-soft: rgba(89,182,255,.16); --accent-glow: rgba(89,182,255,.85);
+  --ok: #7ef0c4; --ok-glow: rgba(126,240,196,.7);
+
+  --font-display: 'Inter', system-ui, sans-serif;
+  --font-label: 'Inter', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --display-tracking: -.01em; --title-weight: 300; --title-transform: none;
+
+  --r-xl: 1.8rem; --r-lg: 1.4rem; --r-md: .85rem; --r-sm: .4rem; --r-chip: 2rem;
+
+  --tile-pc-bg:
+    radial-gradient(90% 120% at 84% -18%, rgba(120,190,255,.4), transparent 62%),
+    linear-gradient(160deg, #0e2338 0%, #09192c 55%, #050f1b 100%);
+  --tile-games-bg:
+    radial-gradient(100% 110% at 100% 0%, rgba(60,140,255,.24), transparent 60%),
+    linear-gradient(160deg, #102a44 0%, #081c30 60%, #06131f 100%);
+  --tile-small-bg: linear-gradient(160deg, #10304e, #0a1e32);
+  --sys-card-bg: linear-gradient(160deg, #11304e, #0a1f34);
+  --sys-shade: linear-gradient(180deg, rgba(4,12,22,.2) 0%, rgba(4,12,22,.88) 78%);
+  --card-bg: #0a1a2b;
+  --cbg-filter: blur(18px) brightness(.45) saturate(1.15);
+  --placeholder-bg: radial-gradient(120% 100% at 20% 0%, #1c3c5e, #0a1a2b 70%);
+  --placeholder-text: rgba(220,240,255,.85);
+  --chip-bg: rgba(140,200,255,.08); --chip-text: rgba(220,240,255,.75);
+  --kbd-bg: rgba(140,200,255,.08); --kbd-border: rgba(140,200,255,.4);
+  --modal-bg: linear-gradient(170deg, #11293f, #0a1c2e);
+  --modal-scrim: rgba(3,8,16,.78);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(14,38,64,.92), rgba(3,8,16,.97) 70%);
+  --btn-bg: linear-gradient(160deg, #11304e, #0a1f34);
+
+  --focus-lift: -2px;
+  --focus-shadow: 0 0 0 2px rgba(200,236,255,.9), 0 0 5rem -.2rem rgba(110,190,255,.9), 0 0 1.8rem rgba(110,190,255,.55);
+  --card-focus-shadow: 0 0 0 2px rgba(200,236,255,.9), 0 0 3.2rem -.2rem rgba(110,190,255,.85);
+  --tile-border: 1px solid rgba(140,200,255,.2);
+}
+html[data-theme="xmb"] .tile-title { font-size: 4rem; }
+html[data-theme="xmb"] .tile-games .tile-title { font-size: 2.5rem; }
+html[data-theme="xmb"] .view-title { font-size: 2.1rem; }
+html[data-theme="xmb"] .brand-name { font-size: 1.3rem; letter-spacing: .02em; }
+html[data-theme="xmb"] .tile-kicker { letter-spacing: .2em; }
+html[data-theme="xmb"] .tile-small { letter-spacing: .14em; font-size: .95rem; }
+html[data-theme="xmb"] .sys-mono { font-size: 2.2rem; }
+
+/* ===========================================================================
+   6 · BLADES  — Xbox 360 metallic green
+   =========================================================================== */
+html[data-theme="blades"] {
+  color-scheme: dark;
+  --bg: #1b1b1b;
+  --bg-glow:
+    radial-gradient(90vw 60vh at 50% -14%, rgba(146,200,62,.2), transparent 62%),
+    linear-gradient(180deg, #2d2d2d 0%, #161616 60%);
+  --texture: none; --texture-opacity: 0;
+
+  --line: rgba(255,255,255,.13); --line-strong: rgba(255,255,255,.32);
+  --text: #f4f4f4; --dim: rgba(255,255,255,.62); --dim2: rgba(255,255,255,.38);
+  --accent: #9bcf3f; --accent-soft: rgba(155,207,63,.16); --accent-glow: rgba(155,207,63,.75);
+  --ok: #9bcf3f; --ok-glow: rgba(155,207,63,.75);
+
+  --font-display: 'Barlow Condensed', sans-serif;
+  --font-label: 'Barlow Condensed', sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --display-tracking: .04em; --title-weight: 600; --title-transform: uppercase;
+
+  --r-xl: .55rem; --r-lg: .5rem; --r-md: .45rem; --r-sm: .25rem; --r-chip: .35rem;
+
+  --tile-pc-bg:
+    radial-gradient(80% 110% at 90% -10%, rgba(155,207,63,.3), transparent 60%),
+    linear-gradient(180deg, #575757 0%, #333333 42%, #1d1d1d 100%);
+  --tile-games-bg:
+    radial-gradient(90% 100% at 100% 0%, rgba(155,207,63,.16), transparent 60%),
+    linear-gradient(180deg, #4b4b4b 0%, #2b2b2b 45%, #1a1a1a 100%);
+  --tile-small-bg: linear-gradient(180deg, #484848, #232323);
+  --sys-card-bg: linear-gradient(180deg, #444444, #212121);
+  --sys-shade: linear-gradient(180deg, rgba(16,16,16,.2) 0%, rgba(16,16,16,.9) 78%);
+  --card-bg: #161616;
+  --cbg-filter: blur(18px) brightness(.42) saturate(1.1);
+  --placeholder-bg: radial-gradient(120% 100% at 20% 0%, #4b4b4b, #1e1e1e 70%);
+  --placeholder-text: rgba(255,255,255,.85);
+  --chip-bg: rgba(255,255,255,.08); --chip-text: rgba(255,255,255,.72);
+  --kbd-bg: rgba(255,255,255,.08); --kbd-border: rgba(255,255,255,.3);
+  --modal-bg: linear-gradient(170deg, #3d3d3d, #1e1e1e);
+  --modal-scrim: rgba(8,8,8,.78);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(54,54,54,.94), rgba(12,12,12,.98) 70%);
+  --btn-bg: linear-gradient(180deg, #484848, #232323);
+
+  --focus-lift: -3px;
+  --focus-shadow: 0 0 0 2px var(--accent), 0 0 2.6rem -.4rem var(--accent-glow), inset 0 1px 0 rgba(255,255,255,.35), 0 1.4rem 2.2rem -1.2rem rgba(0,0,0,.85);
+  --card-focus-shadow: 0 0 0 2px var(--accent), 0 0 2rem -.4rem var(--accent-glow), 0 1rem 1.8rem -1rem rgba(0,0,0,.9);
+  --tile-border: 1px solid rgba(255,255,255,.16);
+}
+html[data-theme="blades"] .tile-pc:not(.focused),
+html[data-theme="blades"] .tile-games:not(.focused),
+html[data-theme="blades"] .tile-small:not(.focused),
+html[data-theme="blades"] .sys-card:not(.focused) { box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(0,0,0,.5); }
+html[data-theme="blades"] .tile-title { font-size: 5rem; }
+html[data-theme="blades"] .tile-games .tile-title { font-size: 3rem; }
+html[data-theme="blades"] .view-title { font-size: 2.5rem; }
+html[data-theme="blades"] .brand-name { font-size: 1.9rem; }
+html[data-theme="blades"] .tile-small { letter-spacing: .14em; }
+html[data-theme="blades"] .sys-mono { font-size: 2.7rem; }
+
+/* ===========================================================================
+   7 · INDIGO  — GameCube violet
+   =========================================================================== */
+html[data-theme="indigo"] {
+  color-scheme: dark;
+  --bg: #14123a;
+  --bg-glow:
+    radial-gradient(80vw 60vh at 14% -14%, rgba(143,125,255,.3), transparent 60%),
+    radial-gradient(70vw 55vh at 92% 112%, rgba(94,224,200,.18), transparent 62%),
+    linear-gradient(180deg, #1b1950 0%, #0d0c28 70%);
+  --texture: none; --texture-opacity: 0;
+
+  --line: rgba(180,170,255,.16); --line-strong: rgba(180,170,255,.42);
+  --text: #eeebff; --dim: rgba(238,235,255,.64); --dim2: rgba(238,235,255,.4);
+  --accent: #9a86ff; --accent-soft: rgba(154,134,255,.18); --accent-glow: rgba(154,134,255,.8);
+  --ok: #5ee0c8; --ok-glow: rgba(94,224,200,.7);
+
+  --r-xl: 1.35rem; --r-lg: 1.15rem; --r-md: .8rem; --r-sm: .4rem; --r-chip: 2rem;
+
+  --tile-pc-bg:
+    radial-gradient(85% 120% at 86% -12%, rgba(154,134,255,.46), transparent 56%),
+    radial-gradient(70% 90% at 8% 112%, rgba(94,224,200,.22), transparent 60%),
+    linear-gradient(160deg, #2b2a6b 0%, #1b1a45 55%, #12112d 100%);
+  --tile-games-bg:
+    radial-gradient(100% 110% at 100% 0%, rgba(94,224,200,.22), transparent 60%),
+    linear-gradient(160deg, #28275f 0%, #181740 60%, #100f29 100%);
+  --tile-small-bg: linear-gradient(160deg, #26255c, #15143a);
+  --sys-card-bg: linear-gradient(160deg, #26255c, #13123a);
+  --sys-shade: linear-gradient(180deg, rgba(10,9,32,.2) 0%, rgba(10,9,32,.9) 78%);
+  --card-bg: #161538;
+  --cbg-filter: blur(18px) brightness(.45) saturate(1.2);
+  --placeholder-bg: radial-gradient(120% 100% at 20% 0%, #34327a, #161538 70%);
+  --placeholder-text: rgba(230,225,255,.86);
+  --chip-bg: rgba(180,170,255,.08); --chip-text: rgba(230,225,255,.75);
+  --kbd-bg: rgba(180,170,255,.08); --kbd-border: rgba(180,170,255,.4);
+  --modal-bg: linear-gradient(170deg, #23225a, #13123a);
+  --modal-scrim: rgba(6,5,20,.78);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(34,33,86,.92), rgba(6,5,20,.97) 70%);
+  --btn-bg: linear-gradient(160deg, #26255c, #15143a);
+
+  --focus-lift: -4px;
+  --focus-shadow: 0 0 0 2px var(--accent), 0 0 3.6rem -.4rem var(--accent-glow), 0 0 1.4rem rgba(94,224,200,.4), 0 1.6rem 2.6rem -1.4rem rgba(0,0,0,.85);
+  --card-focus-shadow: 0 0 0 2px var(--accent), 0 0 2.8rem -.4rem var(--accent-glow), 0 1.2rem 2rem -1rem rgba(0,0,0,.9);
+  --tile-border: 1px solid rgba(180,170,255,.22);
+}
+html[data-theme="indigo"] .tile-title { text-shadow: 0 0 .5em rgba(154,134,255,.55); }
+
+/* ===========================================================================
+   8 · 16-BIT  — SNES chunky cartridges
+   =========================================================================== */
+html[data-theme="snes"] {
+  color-scheme: dark;
+  --bg: #14122a;
+  --bg-glow: none;
+  --texture: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 2px, transparent 2px 4px);
+  --texture-opacity: .5;
+
+  --line: rgba(255,255,255,.26); --line-strong: rgba(255,255,255,.5);
+  --text: #f5f2ff; --dim: rgba(245,242,255,.68); --dim2: rgba(245,242,255,.45);
+  --accent: #f2c14e; --accent-soft: rgba(242,193,78,.18); --accent-glow: rgba(242,193,78,.6);
+  --ok: #5ddc63; --ok-glow: rgba(93,220,99,.6);
+
+  --font-display: 'Barlow Condensed', sans-serif;
+  --font-label: 'Barlow Condensed', sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --display-tracking: .06em; --title-weight: 600; --title-transform: uppercase;
+
+  --r-xl: .35rem; --r-lg: .32rem; --r-md: .28rem; --r-sm: .2rem; --r-chip: .2rem;
+
+  --tile-pc-bg:
+    radial-gradient(80% 120% at 90% -10%, rgba(242,193,78,.28), transparent 58%),
+    linear-gradient(160deg, #4f43ae 0%, #2c2466 60%, #17103a 100%);
+  --tile-games-bg: linear-gradient(160deg, #463a9c 0%, #241d5a 60%, #151033 100%);
+  --tile-small-bg: linear-gradient(160deg, #3d3389, #201a4b);
+  --sys-card-bg: linear-gradient(160deg, #3b3284, #1c1644);
+  --sys-shade: linear-gradient(180deg, rgba(12,8,36,.2) 0%, rgba(12,8,36,.9) 78%);
+  --card-bg: #1c1640;
+  --cbg-filter: blur(16px) brightness(.42) saturate(1.2);
+  --placeholder-bg: radial-gradient(120% 100% at 20% 0%, #4a3ea1, #1b1540 70%);
+  --placeholder-text: rgba(240,235,255,.86);
+  --chip-bg: rgba(255,255,255,.1); --chip-text: rgba(240,235,255,.78);
+  --kbd-bg: rgba(255,255,255,.12); --kbd-border: rgba(255,255,255,.5);
+  --modal-bg: linear-gradient(170deg, #3a3180, #1b1540);
+  --modal-scrim: rgba(10,8,26,.8);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(56,46,120,.94), rgba(10,8,26,.98) 70%);
+  --btn-bg: linear-gradient(160deg, #3d3389, #201a4b);
+
+  --focus-lift: -2px;
+  --focus-shadow: 0 0 0 3px var(--accent), 0 0 0 6px #0d0a20;
+  --card-focus-shadow: 0 0 0 3px var(--accent), 0 0 0 6px #0d0a20;
+  --tile-border: 3px solid rgba(255,255,255,.32);
+}
+html[data-theme="snes"] .tile-title { font-size: 5.2rem; }
+html[data-theme="snes"] .tile-games .tile-title { font-size: 3rem; }
+html[data-theme="snes"] .view-title { font-size: 2.5rem; }
+html[data-theme="snes"] .brand-name { font-size: 2rem; }
+html[data-theme="snes"] .sys-mono { font-size: 2.8rem; }
+html[data-theme="snes"] .tile-small { font-size: 1.05rem; letter-spacing: .16em; }
+html[data-theme="snes"] .card .cover { border: 2px solid rgba(255,255,255,.32); }
+
+/* ===========================================================================
+   9 · WIN95  — Windows 95 desktop
+   =========================================================================== */
+html[data-theme="win95"] {
+  color-scheme: light;
+  --bg: #008080;
+  --bg-glow: none;
+  --texture: none; --texture-opacity: 0;
+
+  --panel: #c0c0c0; --panel2: #d4d0c8;
+  --line: #808080; --line-strong: #000000;
+  --text: #000000; --dim: rgba(0,0,0,.72); --dim2: rgba(0,0,0,.55);
+  --accent: #000080; --accent-soft: rgba(0,0,128,.14); --accent-glow: transparent;
+  --ok: #008000; --ok-glow: rgba(0,128,0,.5);
+
+  --font-display: 'Liberation Sans', Arial, sans-serif;
+  --font-label: 'Liberation Sans', Arial, sans-serif;
+  --font-body: 'Liberation Sans', Arial, sans-serif;
+  --display-tracking: 0; --title-weight: 700; --title-transform: none;
+
+  --r-xl: 0; --r-lg: 0; --r-md: 0; --r-sm: 0; --r-chip: 0;
+
+  --tile-pc-bg: #c0c0c0;
+  --tile-games-bg: #c0c0c0;
+  --tile-small-bg: #c0c0c0;
+  --sys-card-bg: #c0c0c0;
+  --sys-shade: linear-gradient(180deg, rgba(192,192,192,0) 0%, rgba(192,192,192,.85) 78%);
+  --sys-bg-opacity: .22;
+  --card-bg: #c0c0c0;
+  --cbg-filter: blur(10px) brightness(1.5) saturate(.4) opacity(.25);
+  --placeholder-bg: #c0c0c0;
+  --placeholder-text: #000080;
+  --chip-bg: #c0c0c0; --chip-text: #000000;
+  --kbd-bg: #c0c0c0; --kbd-border: #808080;
+  --modal-bg: #c0c0c0;
+  --modal-scrim: rgba(0,0,0,.45);
+  --overlay-bg: #008080;
+  --btn-bg: #c0c0c0;
+
+  --focus-lift: 0px;
+  --focus-shadow: none;
+  --card-focus-shadow: none;
+  --tile-border: 2px solid #808080;
+  --text-shadow: none;
+}
+html[data-theme="win95"] body { background: #008080; }
+html[data-theme="win95"] .topbar {
+  background: #000080; color: #fff; margin: .6rem 1.2rem 0 1.2rem; padding: .5rem .9rem;
+  align-items: center;
+}
+html[data-theme="win95"] .brand-name { color: #fff; font-size: 1.15rem; letter-spacing: 0; }
+html[data-theme="win95"] .brand-sub { color: #c0c0c0; letter-spacing: .14em; font-size: .72rem; }
+html[data-theme="win95"] .brand-mark { color: #fff; display: none; }
+html[data-theme="win95"] .clock { color: #fff; font-size: .95rem; }
+html[data-theme="win95"] .chip { background: #c0c0c0; color: #000; border: 2px solid; border-color: #fff #404040 #404040 #fff; border-radius: 0; font-size: .72rem; }
+html[data-theme="win95"] .hints { color: #e0f8f8; }
+html[data-theme="win95"] .hint kbd { color: #000; }
+
+html[data-theme="win95"] .tile,
+html[data-theme="win95"] .sys-card,
+html[data-theme="win95"] .tile-small,
+html[data-theme="win95"] .btn,
+html[data-theme="win95"] .theme-card,
+html[data-theme="win95"] .backchip {
+  border: 2px solid; border-color: #ffffff #404040 #404040 #ffffff;
+  border-radius: 0; background: #c0c0c0; color: #000;
+  box-shadow: none;
+}
+html[data-theme="win95"] .tile-pc::after { display: none; }
+html[data-theme="win95"] .tile-title { font-size: 3.4rem; }
+html[data-theme="win95"] .tile-games .tile-title { font-size: 2.2rem; }
+html[data-theme="win95"] .view-title { font-size: 1.9rem; }
+html[data-theme="win95"] .tile-kicker { color: #000080; letter-spacing: .1em; font-size: .72rem; }
+html[data-theme="win95"] .tile-sub,
+html[data-theme="win95"] .tile-meta,
+html[data-theme="win95"] .sys-count,
+html[data-theme="win95"] .sys-name { color: #000; }
+html[data-theme="win95"] .tile-small { justify-content: center; font-size: .85rem; letter-spacing: .08em; }
+html[data-theme="win95"] .sys-mono { font-size: 2rem; color: #000080; }
+html[data-theme="win95"] .card .cover { border: 2px solid; border-color: #404040 #ffffff #ffffff #404040; border-radius: 0; background: #c0c0c0; }
+html[data-theme="win95"] .card-title { color: #fff; text-shadow: 0 1px 2px #000; }
+html[data-theme="win95"] .card-meta { color: rgba(255,255,255,.85); text-shadow: 0 1px 2px #000; }
+html[data-theme="win95"] .strip-head,
+html[data-theme="win95"] .section-head { color: #fff; }
+html[data-theme="win95"] .kv .k { color: #e0f8f8; }
+html[data-theme="win95"] .kv .v { color: #fff; }
+html[data-theme="win95"] .settings-wrap .games-head .view-title { color: #fff; }
+html[data-theme="win95"] .theme-card .tdesc { color: #333; }
+html[data-theme="win95"] .theme-card .tname { color: #000; }
+html[data-theme="win95"] .focusable.focused {
+  border-color: #000080 !important;
+  outline: 2px dotted #000080; outline-offset: -7px;
+  transform: none;
+}
+html[data-theme="win95"] .tile.focusable.focused,
+html[data-theme="win95"] .sys-card.focusable.focused,
+html[data-theme="win95"] .tile-small.focusable.focused,
+html[data-theme="win95"] .btn.focusable.focused,
+html[data-theme="win95"] .theme-card.focusable.focused,
+html[data-theme="win95"] .backchip.focusable.focused {
+  background: #c0c0c0 !important; color: #000 !important;
+}
+html[data-theme="win95"] .focusable.focused .cover { border-color: #000080; }
+html[data-theme="win95"] .card.focusable.focused { background: transparent !important; }
+
+/* ===========================================================================
+   10 · AMETHYST  — modern gradient glass (violet / pink on charcoal)
+   =========================================================================== */
+html[data-theme="amethyst"] {
+  color-scheme: dark;
+  --bg: #0d0a14;
+  --bg-glow:
+    radial-gradient(70vw 55vh at 12% -10%, rgba(170,110,255,.28), transparent 60%),
+    radial-gradient(60vw 50vh at 94% 6%, rgba(255,110,190,.22), transparent 62%),
+    radial-gradient(70vw 45vh at 50% 116%, rgba(90,200,255,.14), transparent 60%);
+  --texture: none; --texture-opacity: 0;
+
+  --line: rgba(255,255,255,.09); --line-strong: rgba(255,255,255,.22);
+  --text: #f7f3ff; --dim: rgba(247,243,255,.6); --dim2: rgba(247,243,255,.36);
+  --accent: #c48bff; --accent-soft: rgba(196,139,255,.18); --accent-glow: rgba(196,139,255,.85);
+  --ok: #6ee7c8; --ok-glow: rgba(110,231,200,.7);
+
+  --r-xl: 1.5rem; --r-lg: 1.25rem; --r-md: .85rem; --r-sm: .4rem; --r-chip: 2rem;
+
+  --tile-pc-bg:
+    radial-gradient(90% 120% at 88% -14%, rgba(196,139,255,.5), transparent 56%),
+    radial-gradient(70% 90% at 6% 112%, rgba(255,110,190,.28), transparent 60%),
+    linear-gradient(160deg, #241b3d 0%, #171029 55%, #0d0a16 100%);
+  --tile-games-bg:
+    radial-gradient(100% 110% at 100% 0%, rgba(255,110,190,.22), transparent 60%),
+    linear-gradient(160deg, #221a3a 0%, #150f26 60%, #0c0914 100%);
+  --tile-small-bg: linear-gradient(160deg, #1f1835, #120d20);
+  --sys-card-bg: linear-gradient(160deg, #1e1734, #110c1e);
+  --sys-shade: linear-gradient(180deg, rgba(8,6,14,.2) 0%, rgba(8,6,14,.9) 78%);
+  --card-bg: #120d1f;
+  --cbg-filter: blur(18px) brightness(.42) saturate(1.2);
+  --placeholder-bg: radial-gradient(120% 100% at 20% 0%, #2e2350, #120d1f 70%);
+  --placeholder-text: rgba(240,230,255,.86);
+  --chip-bg: rgba(255,255,255,.06); --chip-text: rgba(247,243,255,.72);
+  --kbd-bg: rgba(255,255,255,.07); --kbd-border: rgba(255,255,255,.26);
+  --modal-bg: linear-gradient(170deg, #211a3a, #131020);
+  --modal-scrim: rgba(4,3,8,.78);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(34,26,64,.92), rgba(4,3,8,.97) 70%);
+  --btn-bg: linear-gradient(160deg, #1f1835, #120d20);
+
+  --focus-lift: -4px;
+  --focus-shadow: 0 0 0 2px var(--accent), 0 0 4rem -.4rem var(--accent-glow), 0 1.6rem 2.6rem -1.4rem rgba(0,0,0,.85);
+  --card-focus-shadow: 0 0 0 2px var(--accent), 0 0 2.8rem -.4rem var(--accent-glow), 0 1.2rem 2rem -1rem rgba(0,0,0,.9);
+  --tile-border: 1px solid rgba(255,255,255,.1);
+}
+html[data-theme="amethyst"] .tile-title { text-shadow: 0 0 .55em rgba(196,139,255,.5); }
+html[data-theme="amethyst"] .tile-pc::after { border-color: rgba(255,255,255,.14); }
+
+
+/* ===========================================================================
+   RETRO CONSOLE SET
+   =========================================================================== */
+@font-face {
+  font-family: 'Press Start 2P';
+  src: url('/static/fonts/PressStart2P-Regular.ttf') format('truetype');
+  font-weight: 400; font-style: normal; font-display: block;
+}
+@font-face {
+  font-family: 'VT323';
+  src: url('/static/fonts/VT323-Regular.ttf') format('truetype');
+  font-weight: 400; font-style: normal; font-display: block;
+}
+
+/* ===========================================================================
+   11 · GAME BOY  — DMG pea-soup LCD
+   =========================================================================== */
+html[data-theme="gameboy"] {
+  color-scheme: light;
+  --bg: #8bac0f;
+  --bg-glow: linear-gradient(180deg, rgba(155,188,15,.55), rgba(120,150,12,.5));
+  --texture:
+    repeating-linear-gradient(0deg, rgba(15,56,15,.15) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(15,56,15,.15) 0 1px, transparent 1px 3px);
+  --texture-opacity: .55;
+
+  --panel: #9bbc0f; --panel2: #a5c51a;
+  --line: #0f380f; --line-strong: #0f380f;
+  --text: #0f380f; --dim: rgba(15,56,15,.74); --dim2: rgba(15,56,15,.56);
+  --accent: #0f380f; --accent-soft: rgba(15,56,15,.14); --accent-glow: rgba(15,56,15,.45);
+  --ok: #306230; --ok-glow: rgba(48,98,48,.5);
+
+  --font-display: 'Press Start 2P', monospace;
+  --font-label: 'VT323', monospace;
+  --font-body: 'VT323', monospace;
+  --display-tracking: 0; --title-weight: 400; --title-transform: uppercase;
+
+  --r-xl: .2rem; --r-lg: .2rem; --r-md: .2rem; --r-sm: .1rem; --r-chip: .2rem;
+
+  --tile-pc-bg: #9bbc0f;
+  --tile-games-bg: #9bbc0f;
+  --tile-small-bg: #9bbc0f;
+  --sys-card-bg: #9bbc0f;
+  --sys-shade: linear-gradient(180deg, rgba(155,188,15,0) 0%, rgba(155,188,15,.92) 78%);
+  --sys-bg-opacity: .32;
+  --card-bg: #9bbc0f;
+  --cbg-filter: none;
+  --placeholder-bg: #9bbc0f;
+  --placeholder-text: #0f380f;
+  --chip-bg: #9bbc0f; --chip-text: #0f380f;
+  --kbd-bg: #9bbc0f; --kbd-border: #0f380f;
+  --modal-bg: #9bbc0f; --modal-scrim: rgba(15,56,15,.6);
+  --overlay-bg: #9bbc0f;
+  --btn-bg: #9bbc0f;
+
+  --focus-lift: 0px;
+  --focus-shadow: 0 0 0 3px #0f380f, 0 0 0 6px #9bbc0f, 0 0 0 9px #0f380f;
+  --card-focus-shadow: 0 0 0 3px #0f380f, 0 0 0 6px #9bbc0f, 0 0 0 9px #0f380f;
+  --tile-border: 3px solid #0f380f;
+  --text-shadow: none;
+}
+html[data-theme="gameboy"] .tile-title { font-size: 1.9rem; line-height: 1.3; }
+html[data-theme="gameboy"] .tile-games .tile-title { font-size: 1.25rem; }
+html[data-theme="gameboy"] .view-title { font-size: 1.05rem; line-height: 1.4; }
+html[data-theme="gameboy"] .brand-name { font-size: .92rem; letter-spacing: 0; }
+html[data-theme="gameboy"] .brand-mark { display: none; }
+html[data-theme="gameboy"] .brand-sub { font-family: 'Press Start 2P', monospace; font-size: .55rem; letter-spacing: .06em; color: rgba(15,56,15,.7); }
+html[data-theme="gameboy"] .tile-kicker { font-size: 1.3rem; letter-spacing: .08em; }
+html[data-theme="gameboy"] .tile-sub { font-size: 1.35rem; }
+html[data-theme="gameboy"] .tile-meta { font-size: 1.2rem; letter-spacing: .08em; }
+html[data-theme="gameboy"] .tile-small { font-size: 1.55rem; letter-spacing: .1em; }
+html[data-theme="gameboy"] .chip { font-size: 1.15rem; letter-spacing: .1em; }
+html[data-theme="gameboy"] .clock { font-size: 1.5rem; }
+html[data-theme="gameboy"] .hints { font-size: 1.15rem; letter-spacing: .08em; }
+html[data-theme="gameboy"] .hint kbd { font-size: 1rem; }
+html[data-theme="gameboy"] .sys-mono { font-family: 'Press Start 2P', monospace; font-size: 1.45rem; }
+html[data-theme="gameboy"] .sys-name { font-size: 1.3rem; }
+html[data-theme="gameboy"] .sys-count { font-size: 1.1rem; letter-spacing: .1em; }
+html[data-theme="gameboy"] .card-title { font-size: 1.25rem; line-height: 1.15; }
+html[data-theme="gameboy"] .card-meta { font-size: 1.05rem; letter-spacing: .08em; }
+html[data-theme="gameboy"] .strip-head,
+html[data-theme="gameboy"] .section-head { font-size: 1.1rem; letter-spacing: .12em; }
+html[data-theme="gameboy"] .backchip { font-size: 1.1rem; }
+html[data-theme="gameboy"] .theme-card .tname { font-size: 1.25rem; }
+html[data-theme="gameboy"] .theme-card .tdesc { font-size: 1rem; }
+html[data-theme="gameboy"] .theme-card .swatch .sw-title { font-family: 'Press Start 2P', monospace; font-size: .8rem; }
+html[data-theme="gameboy"] .kv .k { font-size: 1.05rem; }
+html[data-theme="gameboy"] .kv .v { font-size: 1.25rem; }
+html[data-theme="gameboy"] .btn { font-size: 1.2rem; }
+html[data-theme="gameboy"] .modal-title,
+html[data-theme="gameboy"] .overlay-title { font-size: 1.4rem; line-height: 1.4; }
+html[data-theme="gameboy"] .modal-item { font-size: 1.25rem; }
+html[data-theme="gameboy"] .tile-pc::after { display: none; }
+/* monochrome LCD box art, like a real DMG cartridge */
+html[data-theme="gameboy"] .card .cover img {
+  filter: grayscale(1) contrast(1.1) sepia(1) hue-rotate(18deg) saturate(3.4) brightness(.92);
+}
+html[data-theme="gameboy"] .card .cover .cbg { display: none; }
+html[data-theme="gameboy"] .dot { border-radius: 0; }
+html[data-theme="gameboy"] .sys-bg { filter: grayscale(1) sepia(1) hue-rotate(18deg) saturate(3) contrast(1.05); }
+
+/* ===========================================================================
+   12 · ATARI  — walnut woodgrain + beige plastic + LED orange
+   =========================================================================== */
+html[data-theme="atari"] {
+  color-scheme: dark;
+  --bg: #24150a;
+  --bg-glow: radial-gradient(90vw 70vh at 50% -10%, rgba(255,150,50,.14), transparent 60%);
+  --texture: repeating-linear-gradient(88deg,
+      rgba(0,0,0,.3) 0 2px, rgba(70,36,12,.3) 2px 5px,
+      transparent 5px 9px, rgba(255,190,110,.06) 9px 11px, transparent 11px 17px);
+  --texture-opacity: .8;
+
+  --panel: #cbb994; --panel2: #dccba6;
+  --line: rgba(232,208,166,.35); --line-strong: rgba(232,208,166,.62);
+  --text: #f2e4c4; --dim: rgba(242,228,196,.68); --dim2: rgba(242,228,196,.44);
+  --accent: #e08a2c; --accent-soft: rgba(224,138,44,.2); --accent-glow: rgba(224,138,44,.6);
+  --ok: #c9a34a; --ok-glow: rgba(201,163,74,.5);
+
+  --font-display: 'Barlow Condensed', sans-serif;
+  --font-label: 'Barlow Condensed', sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --display-tracking: .05em; --title-weight: 600; --title-transform: uppercase;
+
+  --r-xl: .55rem; --r-lg: .5rem; --r-md: .45rem; --r-sm: .25rem; --r-chip: .2rem;
+
+  --tile-pc-bg:
+    radial-gradient(90% 120% at 88% -10%, rgba(224,138,44,.34), transparent 55%),
+    linear-gradient(160deg, #e7d8b7 0%, #cdbb92 100%);
+  --tile-games-bg: linear-gradient(160deg, #dfcfab 0%, #c3b085 100%);
+  --tile-small-bg: linear-gradient(160deg, #dccba6, #c1ad82);
+  --sys-card-bg: linear-gradient(160deg, #dccba6, #beaa7f);
+  --sys-shade: linear-gradient(180deg, rgba(210,190,150,.1) 0%, rgba(210,190,150,.93) 78%);
+  --sys-bg-opacity: .24;
+  --card-bg: #2a1a0e;
+  --cbg-filter: blur(18px) brightness(.5) saturate(1.1);
+  --placeholder-bg: linear-gradient(160deg, #dccba6, #beaa7f);
+  --placeholder-text: #33200e;
+  --chip-bg: rgba(242,228,196,.08); --chip-text: rgba(242,228,196,.78);
+  --kbd-bg: rgba(242,228,196,.08); --kbd-border: rgba(242,228,196,.5);
+  --modal-bg: linear-gradient(170deg, #33220f, #241608);
+  --modal-scrim: rgba(12,7,3,.7);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(52,34,16,.94), rgba(12,7,3,.98) 70%);
+  --btn-bg: linear-gradient(160deg, #e0d0ac, #c6b287);
+
+  --focus-lift: -3px;
+  --focus-shadow: 0 0 0 3px var(--accent), 0 0 2.8rem -.4rem var(--accent-glow), 0 1.4rem 2.2rem -1.2rem rgba(0,0,0,.85);
+  --card-focus-shadow: 0 0 0 3px var(--accent), 0 0 2rem -.4rem var(--accent-glow);
+  --tile-border: 2px solid rgba(60,35,15,.7);
+}
+/* beige plastic panels → dark brown ink */
+html[data-theme="atari"] .tile-title,
+html[data-theme="atari"] .tile-kicker,
+html[data-theme="atari"] .tile-sub,
+html[data-theme="atari"] .tile-meta,
+html[data-theme="atari"] .tile-small,
+html[data-theme="atari"] .sys-name,
+html[data-theme="atari"] .sys-count,
+html[data-theme="atari"] .sys-mono,
+html[data-theme="atari"] .btn { color: #2a1809; }
+html[data-theme="atari"] .btn { border-color: rgba(60,35,15,.6); }
+html[data-theme="atari"] .tile-kicker { color: #6b340b; }
+html[data-theme="atari"] .hints { color: rgba(242,228,196,.66); }
+html[data-theme="atari"] .tile-meta .dot { background: #8a4a12; }
+html[data-theme="atari"] .tile-title { font-size: 4.7rem; }
+html[data-theme="atari"] .tile-games .tile-title { font-size: 2.8rem; }
+html[data-theme="atari"] .view-title { font-size: 2.5rem; }
+html[data-theme="atari"] .brand-name { font-size: 2rem; }
+html[data-theme="atari"] .card-title { color: #f2e4c4; }
+html[data-theme="atari"] .sys-mono { font-size: 2.6rem; }
+
+/* ===========================================================================
+   13 · BEIGE  — 90s beige-box plastic (Atari ST / 486 / SNES-era beige)
+   =========================================================================== */
+html[data-theme="beige"] {
+  color-scheme: light;
+  --bg: #cdbf9f;
+  --bg-glow: linear-gradient(180deg, rgba(255,255,255,.4), rgba(170,150,110,.35));
+  --texture: repeating-linear-gradient(0deg, rgba(90,70,40,.05) 0 1px, transparent 1px 3px);
+  --texture-opacity: .55;
+
+  --panel: #e2d7bc; --panel2: #ece2c9;
+  --line: rgba(90,68,38,.28); --line-strong: rgba(90,68,38,.55);
+  --text: #33281a; --dim: rgba(51,40,26,.72); --dim2: rgba(51,40,26,.5);
+  --accent: #c1611f; --accent-soft: rgba(193,97,31,.16); --accent-glow: rgba(193,97,31,.4);
+  --ok: #4c7a34; --ok-glow: rgba(76,122,52,.45);
+
+  --font-display: 'Barlow Condensed', sans-serif;
+  --font-label: 'Barlow Condensed', sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --display-tracking: .05em; --title-weight: 600; --title-transform: uppercase;
+
+  --r-xl: .55rem; --r-lg: .5rem; --r-md: .4rem; --r-sm: .25rem; --r-chip: .2rem;
+
+  --tile-pc-bg: radial-gradient(90% 120% at 88% -10%, rgba(193,97,31,.2), transparent 55%), linear-gradient(160deg, #efe6cf, #d8cbae);
+  --tile-games-bg: linear-gradient(160deg, #e9dfc8, #d1c4a5);
+  --tile-small-bg: linear-gradient(160deg, #e6dcc4, #cec1a1);
+  --sys-card-bg: linear-gradient(160deg, #e6dcc4, #ccbf9f);
+  --sys-shade: linear-gradient(180deg, rgba(226,215,188,.15) 0%, rgba(226,215,188,.93) 78%);
+  --sys-bg-opacity: .22;
+  --card-bg: #d8cbae;
+  --cbg-filter: blur(14px) brightness(1.1) saturate(.8) opacity(.3);
+  --placeholder-bg: linear-gradient(160deg, #e8dfc8, #cec1a1);
+  --placeholder-text: rgba(51,40,26,.7);
+  --chip-bg: rgba(255,255,255,.45); --chip-text: rgba(51,40,26,.75);
+  --kbd-bg: rgba(255,255,255,.5); --kbd-border: rgba(90,68,38,.4);
+  --modal-bg: linear-gradient(170deg, #efe6cf, #ddd0b2);
+  --modal-scrim: rgba(120,104,72,.55);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(240,232,212,.96), rgba(205,191,159,.98) 70%);
+  --btn-bg: linear-gradient(160deg, #e9dfc8, #d3c6a8);
+
+  --focus-lift: -3px;
+  --focus-shadow: 0 0 0 3px var(--accent), 0 .8rem 1.6rem -.4rem rgba(80,60,30,.5);
+  --card-focus-shadow: 0 0 0 3px var(--accent), 0 .7rem 1.4rem -.4rem rgba(80,60,30,.45);
+  --tile-border: 2px solid rgba(90,68,38,.35);
+}
+html[data-theme="beige"] .tile:not(.focused),
+html[data-theme="beige"] .sys-card:not(.focused),
+html[data-theme="beige"] .tile-small:not(.focused),
+html[data-theme="beige"] .theme-card:not(.focused) {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), inset 0 -2px 0 rgba(90,68,38,.16);
+}
+html[data-theme="beige"] .tile-title { font-size: 4.8rem; }
+html[data-theme="beige"] .tile-games .tile-title { font-size: 2.9rem; }
+html[data-theme="beige"] .view-title { font-size: 2.4rem; }
+html[data-theme="beige"] .brand-name { font-size: 1.95rem; }
+html[data-theme="beige"] .sys-mono { font-size: 2.6rem; }
+
+/* ===========================================================================
+   14 · NES  — grey plastic + power red + pixel type
+   =========================================================================== */
+html[data-theme="nes"] {
+  color-scheme: dark;
+  --bg: #17181a;
+  --bg-glow: radial-gradient(90vw 60vh at 50% -14%, rgba(217,38,44,.18), transparent 60%);
+  --texture: none; --texture-opacity: 0;
+
+  --line: rgba(255,255,255,.14); --line-strong: rgba(255,255,255,.4);
+  --text: #ececec; --dim: rgba(236,236,236,.66); --dim2: rgba(236,236,236,.42);
+  --accent: #d9262c; --accent-soft: rgba(217,38,44,.2); --accent-glow: rgba(217,38,44,.6);
+  --ok: #59b24a; --ok-glow: rgba(89,178,74,.6);
+
+  --font-display: 'Press Start 2P', monospace;
+  --font-label: 'Barlow Condensed', sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --display-tracking: 0; --title-weight: 400; --title-transform: uppercase;
+
+  --r-xl: .25rem; --r-lg: .22rem; --r-md: .18rem; --r-sm: .1rem; --r-chip: .15rem;
+
+  --tile-pc-bg:
+    radial-gradient(90% 120% at 88% -10%, rgba(217,38,44,.28), transparent 55%),
+    linear-gradient(160deg, #dcdcdc 0%, #b3b3b3 100%);
+  --tile-games-bg: linear-gradient(160deg, #d4d4d4 0%, #a7a7a7 100%);
+  --tile-small-bg: linear-gradient(160deg, #d0d0d0, #a3a3a3);
+  --sys-card-bg: linear-gradient(160deg, #d0d0d0, #a1a1a1);
+  --sys-shade: linear-gradient(180deg, rgba(200,200,200,.12) 0%, rgba(200,200,200,.93) 78%);
+  --sys-bg-opacity: .25;
+  --card-bg: #1e1f22;
+  --cbg-filter: blur(18px) brightness(.45) saturate(1.1);
+  --placeholder-bg: linear-gradient(160deg, #d6d6d6, #a7a7a7);
+  --placeholder-text: #1b1b1d;
+  --chip-bg: rgba(255,255,255,.07); --chip-text: rgba(236,236,236,.72);
+  --kbd-bg: rgba(255,255,255,.08); --kbd-border: rgba(255,255,255,.35);
+  --modal-bg: linear-gradient(170deg, #2a2b2e, #1a1b1d);
+  --modal-scrim: rgba(6,6,7,.78);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(40,41,44,.94), rgba(10,10,11,.98) 70%);
+  --btn-bg: linear-gradient(160deg, #d6d6d6, #b0b0b0);
+
+  --focus-lift: -3px;
+  --focus-shadow: 0 0 0 3px var(--accent), 0 0 0 6px #ececec, 0 1rem 2rem -1rem rgba(0,0,0,.9);
+  --card-focus-shadow: 0 0 0 3px var(--accent), 0 0 0 6px #ececec;
+  --tile-border: 3px solid #0c0c0d;
+}
+html[data-theme="nes"] .tile-title,
+html[data-theme="nes"] .tile-sub,
+html[data-theme="nes"] .tile-meta,
+html[data-theme="nes"] .tile-small,
+html[data-theme="nes"] .sys-name,
+html[data-theme="nes"] .sys-count,
+html[data-theme="nes"] .sys-mono,
+html[data-theme="nes"] .btn { color: #1b1b1d; }
+html[data-theme="nes"] .tile-kicker { color: #b21f24; }
+html[data-theme="nes"] .btn { border-color: #0c0c0d; }
+html[data-theme="nes"] .tile-title { font-size: 1.9rem; line-height: 1.3; }
+html[data-theme="nes"] .tile-games .tile-title { font-size: 1.25rem; }
+html[data-theme="nes"] .view-title { font-size: 1.05rem; line-height: 1.4; }
+html[data-theme="nes"] .brand-name { font-size: .9rem; letter-spacing: 0; }
+html[data-theme="nes"] .brand-mark { display: none; }
+html[data-theme="nes"] .brand-sub { font-size: .7rem; letter-spacing: .2em; }
+html[data-theme="nes"] .sys-mono { font-family: 'Press Start 2P', monospace; font-size: 1.35rem; }
+html[data-theme="nes"] .card-title { color: #ececec; }
+html[data-theme="nes"] .tile-pc::after { display: none; }
+
+/* ===========================================================================
+   15 · PLAYSTATION  — PS One grey plastic + 4-colour logo dots + blue UI
+   =========================================================================== */
+html[data-theme="ps1"] {
+  color-scheme: light;
+  --bg: #b9b9be;
+  --bg-glow: linear-gradient(180deg, rgba(255,255,255,.4), rgba(140,140,155,.35));
+  --texture: none; --texture-opacity: 0;
+
+  --panel: #d8d8dc; --panel2: #e4e4e8;
+  --line: rgba(30,30,36,.22); --line-strong: rgba(30,30,36,.45);
+  --text: #1c1c22; --dim: rgba(28,28,34,.7); --dim2: rgba(28,28,34,.5);
+  --accent: #2f6fd6; --accent-soft: rgba(47,111,214,.16); --accent-glow: rgba(47,111,214,.45);
+  --ok: #35a853; --ok-glow: rgba(53,168,83,.5);
+
+  --font-display: 'Inter', system-ui, sans-serif;
+  --font-label: 'Barlow Condensed', sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --display-tracking: -.01em; --title-weight: 800; --title-transform: uppercase;
+
+  --r-xl: .8rem; --r-lg: .7rem; --r-md: .5rem; --r-sm: .3rem; --r-chip: 2rem;
+
+  --tile-pc-bg:
+    radial-gradient(90% 120% at 88% -10%, rgba(47,111,214,.24), transparent 55%),
+    linear-gradient(160deg, #dcdce0 0%, #c2c2c8 100%);
+  --tile-games-bg: linear-gradient(160deg, #d6d6da 0%, #bcbcc2 100%);
+  --tile-small-bg: linear-gradient(160deg, #d5d5d9, #bcbcc2);
+  --sys-card-bg: linear-gradient(160deg, #d5d5d9, #b9b9bf);
+  --sys-shade: linear-gradient(180deg, rgba(216,216,220,.12) 0%, rgba(216,216,220,.93) 78%);
+  --sys-bg-opacity: .24;
+  --card-bg: #cfcfd4;
+  --cbg-filter: blur(14px) brightness(1.05) saturate(.85) opacity(.28);
+  --placeholder-bg: linear-gradient(160deg, #e0e0e4, #bcbcc2);
+  --placeholder-text: rgba(28,28,34,.7);
+  --chip-bg: rgba(255,255,255,.5); --chip-text: rgba(28,28,34,.75);
+  --kbd-bg: rgba(255,255,255,.55); --kbd-border: rgba(30,30,36,.4);
+  --modal-bg: linear-gradient(170deg, #e4e4e8, #cfcfd5);
+  --modal-scrim: rgba(110,110,125,.55);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(238,238,242,.96), rgba(185,185,190,.98) 70%);
+  --btn-bg: linear-gradient(160deg, #dedee2, #c2c2c8);
+
+  --focus-lift: -3px;
+  --focus-shadow: 0 0 0 3px var(--accent), 0 .9rem 1.8rem -.5rem rgba(20,20,30,.45);
+  --card-focus-shadow: 0 0 0 3px var(--accent), 0 .8rem 1.5rem -.5rem rgba(20,20,30,.4);
+  --tile-border: 2px solid rgba(30,30,36,.25);
+}
+html[data-theme="ps1"] .tile:not(.focused),
+html[data-theme="ps1"] .sys-card:not(.focused),
+html[data-theme="ps1"] .tile-small:not(.focused),
+html[data-theme="ps1"] .theme-card:not(.focused) {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), inset 0 -2px 0 rgba(30,30,36,.14);
+}
+/* four-colour PlayStation dots next to the brand */
+html[data-theme="ps1"] .brand-sub::before {
+  content: '\25CF \25CF \25CF \25CF';
+  margin-right: .8rem; letter-spacing: 0;
+  background: linear-gradient(90deg, #2e6fd8 0 25%, #e23d3d 25% 50%, #3fae49 50% 75%, #f2c33c 75% 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+html[data-theme="ps1"] .tile-title { font-size: 4rem; }
+html[data-theme="ps1"] .tile-games .tile-title { font-size: 2.4rem; }
+html[data-theme="ps1"] .view-title { font-size: 2.05rem; }
+html[data-theme="ps1"] .brand-name { font-size: 1.3rem; }
+html[data-theme="ps1"] .sys-mono { font-size: 2.2rem; }
+
+/* ===========================================================================
+   16 · N64  — charcoal console + yellow/green accents
+   =========================================================================== */
+html[data-theme="n64"] {
+  color-scheme: dark;
+  --bg: #101012;
+  --bg-glow:
+    radial-gradient(70vw 50vh at 12% -10%, rgba(255,210,63,.14), transparent 60%),
+    radial-gradient(60vw 45vh at 92% 8%, rgba(67,182,73,.12), transparent 62%);
+  --texture: none; --texture-opacity: 0;
+
+  --line: rgba(255,255,255,.1); --line-strong: rgba(255,255,255,.28);
+  --text: #f2f2f2; --dim: rgba(255,255,255,.62); --dim2: rgba(255,255,255,.4);
+  --accent: #ffd23f; --accent-soft: rgba(255,210,63,.16); --accent-glow: rgba(255,210,63,.65);
+  --ok: #43b649; --ok-glow: rgba(67,182,73,.6);
+
+  --font-display: 'Bebas Neue', sans-serif;
+  --font-label: 'Barlow Condensed', sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --display-tracking: .04em; --title-weight: 400; --title-transform: none;
+
+  --r-xl: 1.35rem; --r-lg: 1.15rem; --r-md: .8rem; --r-sm: .4rem; --r-chip: 2rem;
+
+  --tile-pc-bg:
+    radial-gradient(85% 120% at 88% -10%, rgba(255,210,63,.24), transparent 55%),
+    radial-gradient(70% 90% at 6% 112%, rgba(67,182,73,.18), transparent 60%),
+    linear-gradient(160deg, #2e2e34 0%, #1b1b20 60%, #101012 100%);
+  --tile-games-bg:
+    radial-gradient(100% 110% at 100% 0%, rgba(67,182,73,.2), transparent 60%),
+    linear-gradient(160deg, #2a2a30 0%, #18181d 60%, #0f0f11 100%);
+  --tile-small-bg: linear-gradient(160deg, #26262c, #16161a);
+  --sys-card-bg: linear-gradient(160deg, #27272d, #151519);
+  --sys-shade: linear-gradient(180deg, rgba(8,8,10,.2) 0%, rgba(8,8,10,.9) 78%);
+  --card-bg: #17171b;
+  --cbg-filter: blur(18px) brightness(.45) saturate(1.1);
+  --placeholder-bg: radial-gradient(120% 100% at 20% 0%, #34343c, #17171b 70%);
+  --placeholder-text: rgba(255,255,255,.85);
+  --chip-bg: rgba(255,255,255,.06); --chip-text: rgba(255,255,255,.72);
+  --kbd-bg: rgba(255,255,255,.07); --kbd-border: rgba(255,255,255,.26);
+  --modal-bg: linear-gradient(170deg, #27272d, #151519);
+  --modal-scrim: rgba(4,4,6,.78);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(36,36,42,.94), rgba(6,6,8,.98) 70%);
+  --btn-bg: linear-gradient(160deg, #26262c, #16161a);
+
+  --focus-lift: -4px;
+  --focus-shadow: 0 0 0 2px var(--accent), 0 0 3.4rem -.4rem var(--accent-glow), 0 1.6rem 2.6rem -1.4rem rgba(0,0,0,.85);
+  --card-focus-shadow: 0 0 0 2px var(--accent), 0 0 2.6rem -.4rem var(--accent-glow), 0 1.2rem 2rem -1rem rgba(0,0,0,.9);
+  --tile-border: 1px solid rgba(255,255,255,.1);
+}
+html[data-theme="n64"] .brand-mark {
+  background: linear-gradient(90deg, #e03a3e 0 25%, #009bd9 25% 50%, #43b649 50% 75%, #ffd23f 75% 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+html[data-theme="n64"] .tile-title { text-shadow: 0 0 .5em rgba(255,210,63,.35); }
+
+
+/* ===========================================================================
+   18 · NINTENDO DS  — silver shell, DS menu blue, rounded tiles (light)
+   =========================================================================== */
+html[data-theme="ds"] {
+  color-scheme: light;
+  --bg: #e6e8ee;
+  --bg-glow:
+    radial-gradient(80vw 60vh at 12% -14%, #ffffff 0%, transparent 62%),
+    radial-gradient(70vw 55vh at 104% 110%, #cfd6e6 0%, transparent 60%);
+  --texture:
+    radial-gradient(circle at 1px 1px, rgba(40,60,110,.10) 1px, transparent 1.5px);
+  --texture-opacity: .5;
+
+  --panel: #f7f8fb; --panel2: #eef0f5;
+  --line: rgba(30,45,80,.16); --line-strong: rgba(30,45,80,.32);
+  --text: #1d2432; --dim: rgba(29,36,50,.68); --dim2: rgba(29,36,50,.45);
+  --accent: #2a5bd7; --accent-soft: rgba(42,91,215,.14); --accent-glow: rgba(42,91,215,.5);
+  --ok: #22a35a; --ok-glow: rgba(34,163,90,.5);
+
+  --font-display: 'Inter', system-ui, sans-serif;
+  --font-label: 'Inter', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --display-tracking: -.02em; --title-weight: 800; --title-transform: none;
+
+  --r-xl: 1rem; --r-lg: .85rem; --r-md: .6rem; --r-sm: .35rem; --r-chip: 1.2rem;
+
+  --tile-pc-bg:
+    radial-gradient(90% 120% at 88% -10%, rgba(42,91,215,.20), transparent 55%),
+    linear-gradient(160deg, #ffffff 0%, #dfe4f0 100%);
+  --tile-games-bg:
+    radial-gradient(100% 110% at 100% 0%, rgba(42,91,215,.14), transparent 60%),
+    linear-gradient(160deg, #ffffff 0%, #e3e7f2 100%);
+  --tile-small-bg: linear-gradient(160deg, #ffffff, #dde2ee);
+  --sys-card-bg: linear-gradient(160deg, #fbfcfe, #dfe4f0);
+  --sys-shade: linear-gradient(180deg, rgba(250,251,255,.10) 0%, rgba(232,236,245,.94) 78%);
+  --sys-bg-opacity: .22;
+  --card-bg: #dfe4ee;
+  --cbg-filter: blur(16px) brightness(1.08) saturate(.8) opacity(.28);
+  --placeholder-bg: radial-gradient(120% 100% at 20% 0%, #ffffff, #d8dfec 70%);
+  --placeholder-text: rgba(29,36,50,.7);
+  --chip-bg: rgba(255,255,255,.85); --chip-text: rgba(29,36,50,.72);
+  --kbd-bg: rgba(255,255,255,.92); --kbd-border: rgba(30,45,80,.3);
+  --modal-bg: linear-gradient(170deg, #ffffff, #e3e8f2);
+  --modal-scrim: rgba(190,200,220,.62);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(255,255,255,.96), rgba(224,229,240,.98) 70%);
+  --btn-bg: linear-gradient(160deg, #ffffff, #dde2ee);
+
+  --focus-lift: -3px;
+  --focus-shadow: 0 0 0 3px var(--accent), 0 1rem 2rem -.5rem rgba(30,50,110,.45);
+  --card-focus-shadow: 0 0 0 3px var(--accent), 0 .8rem 1.6rem -.5rem rgba(30,50,110,.4);
+  --tile-border: 1px solid rgba(30,45,80,.1);
+  --text-shadow: none;
+}
+/* the DS's twin-screen badge next to the brand */
+html[data-theme="ds"] .brand-sub::before {
+  content: 'DS';
+  display: inline-block; margin-right: .7rem; padding: .05rem .38rem;
+  border-radius: .25rem; background: var(--accent); color: #fff;
+  font-size: .62rem; font-weight: 800; letter-spacing: .06em; vertical-align: .08rem;
+}
+html[data-theme="ds"] .tile-title { font-size: 3.9rem; }
+html[data-theme="ds"] .tile-games .tile-title { font-size: 2.25rem; }
+html[data-theme="ds"] .view-title { font-size: 2rem; }
+html[data-theme="ds"] .brand-name { font-size: 1.3rem; letter-spacing: -.02em; }
+html[data-theme="ds"] .sys-mono { font-size: 2.1rem; }
+html[data-theme="ds"] .tile-small { letter-spacing: .1em; font-size: .88rem; }
+
+/* ===========================================================================
+   19 · PLAYSTATION 2  — midnight blue, thin light rules, browser layout
+   =========================================================================== */
+html[data-theme="ps2"] {
+  color-scheme: dark;
+  --bg: #04060e;
+  --bg-glow:
+    radial-gradient(85vw 60vh at 88% -12%, rgba(46,108,255,.30), transparent 60%),
+    radial-gradient(70vw 55vh at 6% 108%, rgba(46,108,255,.14), transparent 62%);
+  --texture: repeating-linear-gradient(90deg, rgba(130,170,255,.05) 0 1px, transparent 1px 6rem);
+  --texture-opacity: .6;
+
+  --panel: #0a1226; --panel2: #0d1830;
+  --line: rgba(120,160,255,.18); --line-strong: rgba(120,160,255,.42);
+  --text: #e8eeff; --dim: rgba(190,210,255,.66); --dim2: rgba(170,195,255,.42);
+  --accent: #2f6cff; --accent-soft: rgba(47,108,255,.16); --accent-glow: rgba(47,108,255,.7);
+  --on-accent: #ffffff;
+  --ok: #46c98f; --ok-glow: rgba(70,201,143,.6);
+
+  --font-display: 'Barlow Condensed', sans-serif;
+  --font-label: 'Barlow Condensed', sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --display-tracking: .06em; --title-weight: 600; --title-transform: uppercase;
+
+  --r-xl: .35rem; --r-lg: .3rem; --r-md: .25rem; --r-sm: .2rem; --r-chip: .2rem;
+
+  --tile-pc-bg:
+    radial-gradient(90% 120% at 88% -10%, rgba(47,108,255,.35), transparent 55%),
+    linear-gradient(160deg, #0b1730 0%, #060b18 55%, #04060e 100%);
+  --tile-games-bg:
+    radial-gradient(100% 110% at 100% 0%, rgba(47,108,255,.22), transparent 60%),
+    linear-gradient(160deg, #0a1226 0%, #060b18 60%, #04060e 100%);
+  --tile-small-bg: linear-gradient(160deg, #0c1730, #060b16);
+  --sys-card-bg: linear-gradient(160deg, #0b152c, #060a15);
+  --sys-shade: linear-gradient(180deg, rgba(3,6,14,.18) 0%, rgba(3,6,14,.9) 78%);
+  --sys-bg-opacity: .22;
+  --card-bg: #060b16;
+  --cbg-filter: blur(16px) brightness(.4) saturate(.8) hue-rotate(190deg);
+  --placeholder-bg: radial-gradient(120% 100% at 20% 0%, #101d3c, #060a14 70%);
+  --placeholder-text: rgba(190,210,255,.8);
+  --chip-bg: rgba(47,108,255,.08); --chip-text: rgba(190,210,255,.75);
+  --kbd-bg: rgba(47,108,255,.1); --kbd-border: rgba(120,160,255,.4);
+  --modal-bg: linear-gradient(170deg, #0c1730, #060b16);
+  --modal-scrim: rgba(1,3,8,.84);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(8,18,42,.94), rgba(1,3,8,.98) 70%);
+  --btn-bg: linear-gradient(160deg, #0c1730, #060b16);
+
+  --focus-lift: 0px;
+  --focus-shadow: 0 0 0 2px var(--accent), 0 0 2.2rem -.3rem var(--accent-glow), inset 0 0 2.4rem rgba(47,108,255,.12);
+  --card-focus-shadow: 0 0 0 2px var(--accent), 0 0 1.8rem -.3rem var(--accent-glow);
+  --tile-border: 1px solid rgba(120,160,255,.22);
+  --text-shadow: 0 0 10px rgba(47,108,255,.35);
+}
+/* the PS2 "browser" tag */
+html[data-theme="ps2"] .brand-sub::before {
+  content: 'PS2';
+  margin-right: .7rem; padding: .05rem .34rem;
+  border: 1px solid var(--accent); border-radius: .2rem; color: var(--accent);
+  font-family: 'Barlow Condensed', sans-serif; font-size: .8rem; letter-spacing: .12em;
+}
+html[data-theme="ps2"] .tile-title { font-size: 3.3rem; letter-spacing: .04em; }
+html[data-theme="ps2"] .tile-games .tile-title { font-size: 2rem; }
+html[data-theme="ps2"] .view-title { font-size: 1.8rem; letter-spacing: .08em; }
+html[data-theme="ps2"] .brand-name { font-size: 1.35rem; letter-spacing: .1em; }
+html[data-theme="ps2"] .sys-mono { font-size: 2rem; }
+html[data-theme="ps2"] .card-title,
+html[data-theme="ps2"] .sys-name { letter-spacing: .04em; }
+
+/* ===========================================================================
+   20 · XBOX  — black plastic, jewel green orb, wide techy caps
+   =========================================================================== */
+html[data-theme="xbox"] {
+  color-scheme: dark;
+  --bg: #060904;
+  --bg-glow:
+    radial-gradient(85vw 60vh at 86% -12%, rgba(140,210,36,.26), transparent 60%),
+    radial-gradient(70vw 50vh at 8% 110%, rgba(90,160,30,.14), transparent 62%);
+  --texture: repeating-linear-gradient(0deg, rgba(190,255,90,.035) 0 2px, transparent 2px 4px);
+  --texture-opacity: .55;
+
+  --panel: #0d1409; --panel2: #121b0c;
+  --line: rgba(170,230,70,.16); --line-strong: rgba(170,230,70,.4);
+  --text: #eef6e2; --dim: rgba(205,235,160,.64); --dim2: rgba(185,220,140,.4);
+  --accent: #92d31f; --accent-soft: rgba(146,211,31,.16); --accent-glow: rgba(146,211,31,.65);
+  --on-accent: #0a1005;
+  --ok: #92d31f; --ok-glow: rgba(146,211,31,.7);
+
+  --font-display: 'Barlow Condensed', sans-serif;
+  --font-label: 'Barlow Condensed', sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --display-tracking: .02em; --title-weight: 700; --title-transform: uppercase;
+
+  --r-xl: .9rem; --r-lg: .8rem; --r-md: .55rem; --r-sm: .3rem; --r-chip: 2rem;
+
+  --tile-pc-bg:
+    radial-gradient(90% 120% at 88% -10%, rgba(146,211,31,.36), transparent 55%),
+    radial-gradient(70% 90% at 6% 110%, rgba(146,211,31,.16), transparent 60%),
+    linear-gradient(160deg, #121b0c 0%, #0a1007 55%, #060904 100%);
+  --tile-games-bg:
+    radial-gradient(100% 110% at 100% 0%, rgba(146,211,31,.22), transparent 60%),
+    linear-gradient(160deg, #101908 0%, #0a1007 60%, #060904 100%);
+  --tile-small-bg: linear-gradient(160deg, #111b0b, #070d04);
+  --sys-card-bg: linear-gradient(160deg, #101a0a, #070c04);
+  --sys-shade: linear-gradient(180deg, rgba(4,8,2,.18) 0%, rgba(4,8,2,.9) 78%);
+  --sys-bg-opacity: .22;
+  --card-bg: #070c04;
+  --cbg-filter: blur(16px) brightness(.38) saturate(.8) hue-rotate(50deg);
+  --placeholder-bg: radial-gradient(120% 100% at 20% 0%, #18260c, #070c04 70%);
+  --placeholder-text: rgba(205,235,160,.8);
+  --chip-bg: rgba(146,211,31,.07); --chip-text: rgba(205,235,160,.75);
+  --kbd-bg: rgba(146,211,31,.08); --kbd-border: rgba(170,230,70,.38);
+  --modal-bg: linear-gradient(170deg, #111b0b, #070d05);
+  --modal-scrim: rgba(2,4,1,.84);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(14,24,8,.94), rgba(2,4,1,.98) 70%);
+  --btn-bg: linear-gradient(160deg, #111b0b, #070d05);
+
+  --focus-lift: -2px;
+  --focus-shadow: 0 0 0 2px var(--accent), 0 0 2.4rem -.3rem var(--accent-glow), inset 0 0 2.4rem rgba(146,211,31,.1);
+  --card-focus-shadow: 0 0 0 2px var(--accent), 0 0 1.8rem -.3rem var(--accent-glow);
+  --tile-border: 1px solid rgba(170,230,70,.2);
+  --text-shadow: 0 0 10px rgba(146,211,31,.3);
+}
+/* green "X" jewel next to the brand */
+html[data-theme="xbox"] .brand-sub::before {
+  content: 'X';
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.15rem; height: 1.15rem; margin-right: .6rem;
+  border-radius: 50%; background: radial-gradient(circle at 35% 30%, #c9ff5c, #6aa813 70%);
+  color: #fff; font-weight: 900; font-size: .72rem; line-height: 1;
+  box-shadow: 0 0 .7rem rgba(146,211,31,.8);
+  vertical-align: .12rem;
+}
+html[data-theme="xbox"] .tile-title { font-size: 3.4rem; letter-spacing: .02em; }
+html[data-theme="xbox"] .tile-games .tile-title { font-size: 2.05rem; }
+html[data-theme="xbox"] .view-title { font-size: 1.85rem; letter-spacing: .04em; }
+html[data-theme="xbox"] .brand-name { font-size: 1.4rem; letter-spacing: .04em; }
+html[data-theme="xbox"] .sys-mono { font-size: 2rem; }
+
+
+/* ===========================================================================
+   21 · UMBRA SIGNATURE  — the default: midnight violet, purple glow
+   =========================================================================== */
+html[data-theme="umbra"] {
+  color-scheme: dark;
+  --bg: #07040f;
+  --bg-glow:
+    radial-gradient(85vw 60vh at 84% -12%, rgba(160,90,255,.30), transparent 60%),
+    radial-gradient(70vw 50vh at 10% 108%, rgba(96,32,200,.22), transparent 62%);
+  --texture: none; --texture-opacity: 0;
+
+  --panel: #130a22; --panel2: #1a0e2e;
+  --line: rgba(180,130,255,.16); --line-strong: rgba(180,130,255,.38);
+  --text: #f2eaff; --dim: rgba(222,202,255,.64); --dim2: rgba(210,188,255,.40);
+  --accent: #a855f7; --accent-soft: rgba(168,85,247,.18); --accent-glow: rgba(168,85,247,.75);
+  --on-accent: #ffffff;
+  --ok: #63e6be; --ok-glow: rgba(99,230,190,.65);
+
+  --font-display: 'Bebas Neue', sans-serif;
+  --font-label: 'Barlow Condensed', sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --display-tracking: .02em; --title-weight: 400; --title-transform: none;
+
+  --r-xl: 1.05rem; --r-lg: .95rem; --r-md: .7rem; --r-sm: .38rem; --r-chip: 2rem;
+
+  --tile-pc-bg:
+    radial-gradient(90% 120% at 88% -10%, rgba(168,85,247,.42), transparent 55%),
+    radial-gradient(70% 90% at 10% 110%, rgba(88,34,190,.30), transparent 60%),
+    linear-gradient(155deg, #1a1030 0%, #0f0a1e 55%, #08050f 100%);
+  --tile-games-bg:
+    radial-gradient(100% 110% at 100% 0%, rgba(168,85,247,.24), transparent 60%),
+    linear-gradient(150deg, #1a1230 0%, #110b1f 60%, #09060f 100%);
+  --tile-small-bg: linear-gradient(160deg, #160e28, #0d0818);
+  --sys-card-bg: linear-gradient(160deg, #150e26, #0c0716);
+  --sys-shade: linear-gradient(180deg, rgba(8,4,14,.25) 0%, rgba(8,4,14,.86) 78%);
+  --sys-bg-opacity: .30;
+  --card-bg: #0f0a1c;
+  --cbg-filter: blur(18px) brightness(.42) saturate(1.15) hue-rotate(230deg);
+  --placeholder-bg: radial-gradient(120% 100% at 20% 0%, #2a1a4d, #120b22 70%);
+  --placeholder-text: rgba(230,215,255,.82);
+  --chip-bg: rgba(255,255,255,.05); --chip-text: var(--dim);
+  --kbd-bg: rgba(255,255,255,.06); --kbd-border: var(--line-strong);
+  --modal-bg: linear-gradient(170deg, #180f2b, #0e0819);
+  --modal-scrim: rgba(3,1,7,.74);
+  --overlay-bg: radial-gradient(70vw 60vh at 50% 40%, rgba(34,20,60,.88), rgba(6,3,12,.97) 70%);
+  --btn-bg: linear-gradient(160deg, #180f2b, #0d0819);
+
+  --focus-lift: -3px;
+  --focus-shadow: 0 0 0 2px var(--accent), 0 0 3rem -0.6rem var(--accent-glow), 0 1.6rem 2.6rem -1.4rem rgba(0,0,0,.8);
+  --card-focus-shadow: 0 0 0 2px var(--accent), 0 0 2.6rem -0.5rem var(--accent-glow), 0 1.2rem 2rem -1rem rgba(0,0,0,.9);
+  --tile-border: 1px solid var(--line);
+  --text-shadow: none;
+
+  /* purple wordmark (matches the Umbra logo gradient) */
+  --brand-fill: linear-gradient(100deg, #c06cff 0%, #8a2be2 55%, #6d2fd6 100%);
+}
+html[data-theme="umbra"] .brand-name.brand-logo { filter: drop-shadow(0 0 .9rem rgba(168,85,247,.5)); }
+html[data-theme="umbra"] .tile-title { letter-spacing: .02em; }

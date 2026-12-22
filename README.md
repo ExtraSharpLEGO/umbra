@@ -1,0 +1,318 @@
+<p align="center">
+  <img src="static/brand/umbra-wordmark-purple.png" alt="UMBRA" width="520">
+</p>
+
+<h3 align="center">The hybrid streaming + emulation frontend for your living-room PC</h3>
+
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-a855f7"></a>
+  <img alt="Python 3.8+" src="https://img.shields.io/badge/python-3.8%2B-8a2be2">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Linux-6d2fd6">
+  <img alt="Themes" src="https://img.shields.io/badge/themes-21-4b0082">
+</p>
+
+---
+
+**Umbra** turns a spare mini PC under your TV into a console. It boots straight into a
+controller-driven interface that does two things really well:
+
+1. **Streams from your gaming PC** — one button wakes the desktop (Wake-on-LAN) and opens
+   [Moonlight](https://moonlight-stream.org/) straight into Steam Big Picture (or any app your
+   Sunshine host exposes).
+2. **Plays your local library** — RetroArch, Dolphin, PCSX2, PPSSPP, Flycast, Azahar and
+   PrimeHack, each launched directly into the selected game, with box art fetched automatically.
+
+Everything is configured in one JSON file — no code edits, no hard-coded IPs. The same repo
+ships a human README (this one) and an agent runbook ([`docs/AGENT.md`](docs/AGENT.md)) so an AI
+agent can set up or reconfigure a box over SSH.
+
+<p align="center">
+  <img src="docs/media/home.png" alt="Umbra home screen" width="880">
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/systems.png" alt="Systems grid with 3D console models"></td>
+    <td width="50%"><img src="docs/media/settings.png" alt="Settings: theme picker, streaming, systems"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/config.png" alt="Configuration editor"></td>
+    <td><img src="docs/media/themes.jpg" alt="Theme gallery"></td>
+  </tr>
+</table>
+
+---
+
+## Features
+
+- **Controller-first UI** — 8BitDo / Xbox-style pads (standard Gamepad API mapping), keyboard
+  works too (arrows, Enter, Esc, `m` = power menu, `t` = cycle theme, `[` / `]` = prev/next system).
+- **Moonlight streaming tile** — hosts, app name, WoL MAC and port all come from `config.json`;
+  shows live ONLINE/OFFLINE state via a TCP probe; the wake wait is cancelable (B / Esc).
+- **Library from folders** — drop ROMs/ISOs in `~/roms/<system>/` and hit *Rescan library*.
+- **Box art on autopilot** — missing covers are fetched from
+  [libretro-thumbnails](https://github.com/libretro-thumbnails) and normalised to a uniform
+  3:4 portrait tile (blurred backdrop for square/landscape art).
+- **21 themes** — the default **Umbra Signature** (violet), a pile of console homages
+  (NES, SNES, N64, GameCube, Wii, DS, PS1, PS2, Xbox, Xbox 360, Game Boy, Atari, Switch, XMB)
+  and classics (Carbon, Phosphor CRT, Sunset Grid, Windows 95, Amethyst, Beige Box).
+- **Configurable everything** — Settings screen toggles Moonlight + every emulator system on/off,
+  tests the streaming host, and opens a configuration form; the same values are scriptable via
+  CLI (`--set`) and HTTP (`POST /api/config`).
+- **Kiosk or plain window** — run it as a Wayland kiosk session on Bazzite/Fedora (kwin_wayland)
+  or as a normal app for testing.
+- **No telemetry, no accounts, no cloud** — a single Python file and static assets. The only
+  optional network calls are box-art fetch and the optional Steam Web API feed.
+
+## Requirements
+
+| Thing | Notes |
+| --- | --- |
+| Linux with Wayland (or X11 for dev) | Kiosk path tested on **Bazzite 45 / Fedora** with `kwin_wayland` |
+| Python ≥ 3.8 | stdlib HTTP server + `python3-gobject` (GTK 4 + WebKitGTK 6.0) for the window |
+| Pillow (optional) | cover normalisation (600×800 3:4 tiles) |
+| `flatpak` apps | Moonlight + whichever emulators you want (installed by `install.sh --emulators`) |
+
+Display/input: any pad the browser's Gamepad API sees works; tested with **8BitDo Ultimate 2 Wireless** (XInput mode).
+
+## Install
+
+```bash
+git clone https://github.com/ExtraSharpLEGO/umbra.git
+cd umbra
+./scripts/install.sh --moonlight-host 192.168.1.50 --room "Living Room"
+```
+
+Then drop games into `~/roms/<system>/` (e.g. `~/roms/nes/`, `~/roms/ps2/`, `~/roms/gamecube/`)
+and start it:
+
+```bash
+# UI only (dev / setup — hit http://127.0.0.1:8720 in a browser)
+python3 launcher.py --web-only
+
+# Normal window (GTK4/WebKit)
+python3 launcher.py
+```
+
+### Full kiosk install (boots straight into Umbra)
+
+```bash
+./scripts/install.sh --kiosk --emulators --moonlight-host 192.168.1.50 --room "Living Room"
+```
+
+`--kiosk` installs a Wayland session (`/usr/local/share/wayland-sessions/umbra.desktop`),
+points the display manager's autologin at it and adds a sudoers entry so the in-app
+power buttons work without a password prompt. `--emulators` installs the flatpaks
+(RetroArch, Dolphin, PCSX2, PPSSPP, Flycast, Azahar, PrimeHack) and the flatpak overrides
+they need (`home:ro` for PCSX2, wayland socket for Dolphin).
+
+> **Exit to desktop**: the power menu has an *Exit to desktop* entry (kiosk installs) that
+> writes `$UMBRA_HOME/desktop.flag` and exits; `umbra-session.sh` then starts Plasma once
+> instead of the kiosk.
+
+## Configuration
+
+Everything lives in **`$UMBRA_HOME/config.json`** (default `~/.local/share/umbra/config.json`,
+override with `UMBRA_HOME=`). It is created on first run from
+[`config.example.json`](config.example.json). `~/roms` is the default ROM root; all
+`~` paths are expanded.
+
+```json
+{
+  "room_name": "Living Room",
+  "port": 8720,
+  "rom_root": "~/roms",
+  "moonlight": {
+    "enabled": true,
+    "host": "192.168.1.50",
+    "app": "Steam Big Picture",
+    "mac": "aa:bb:cc:dd:ee:ff",
+    "port": 47989,
+    "label": "DESKTOP PC",
+    "flatpak": "com.moonlight_stream.Moonlight"
+  },
+  "steam": { "enabled": false, "api_key": "", "steam_id": "" },
+  "retroarch": {
+    "enabled": true,
+    "flatpak": "org.libretro.RetroArch",
+    "cores_dir": "~/.var/app/org.libretro.RetroArch/config/retroarch/cores",
+    "config": ""
+  },
+  "emulators": {
+    "dolphin": "org.DolphinEmu.dolphin-emu",
+    "primehack": "io.github.shiiion.primehack",
+    "pcsx2": "net.pcsx2.PCSX2",
+    "ppsspp": "org.ppsspp.PPSSPP",
+    "flycast": "org.flycast.Flycast",
+    "azahar": "org.azahar_emu.Azahar"
+  },
+  "systems": { "ps2": true, "wii": true, "3ds": false },
+  "power": { "shutdown": "systemctl poweroff", "reboot": "systemctl reboot", "allow_desktop": true },
+  "covers": { "fetch": true }
+}
+```
+
+| Key | What it does |
+| --- | --- |
+| `room_name` | Top-bar label next to the logo. |
+| `port` | HTTP port for the local UI/API (bound to 127.0.0.1). |
+| `rom_root` | Folder holding one sub-folder per system (`nes/`, `snes/`, `ps2/`, …). |
+| `moonlight.enabled` | Show/allow the **PLAY ON PC** tile. |
+| `moonlight.host` / `.app` | Sunshine/GameStream host and the app name to launch. |
+| `moonlight.mac` | Optional Wake-on-LAN MAC — enables the wake-packet path when the host is off. |
+| `moonlight.port` | TCP port used for the ONLINE probe (default 47989). |
+| `moonlight.flatpak` | Flatpak id of Moonlight (override if you use a different build). |
+| `steam.enabled` + `api_key` + `steam_id` | Optional: random Steam cover art in the hero tile. `api_key` never leaves the server. |
+| `retroarch.cores_dir` / `.config` | Where the `*_libretro.so` cores live; optional `--appendconfig` file. |
+| `emulators.*` | Flatpak ids for Dolphin/PrimeHack/PCSX2/PPSSPP/Flycast/Azahar. |
+| `systems.<key>` | `false` hides that system and refuses launches (i.e. switch an emulator off). |
+| `power.*` | Commands the power buttons run (`shutdown`, `reboot`); `allow_desktop` shows *Exit to desktop*. |
+| `covers.fetch` | `false` = never fetch box art from the network. |
+
+### Systems and their emulators
+
+| Key | Name | Emulator | Extensions |
+| --- | --- | --- | --- |
+| `nes` | Nintendo | RetroArch `nestopia` | `.nes .unf .unif` |
+| `snes` | Super Nintendo | RetroArch `snes9x` | `.sfc .smc .fig` |
+| `n64` | Nintendo 64 | RetroArch `mupen64plus_next` | `.z64 .n64 .v64` |
+| `gb` / `gbc` | Game Boy / Color | RetroArch `gambatte` | `.gb .gbc` |
+| `gba` | Game Boy Advance | RetroArch `mgba` | `.gba` |
+| `genesis` | Sega Genesis | RetroArch `genesis_plus_gx` | `.md .gen .bin .smd` |
+| `sms` `gg` `32x` `segacd` | Sega … | RetroArch `genesis_plus_gx` | — |
+| `psx` | PlayStation | RetroArch `swanstation` | `.chd .cue .bin .img .pbp .m3u .iso` |
+| `saturn` | Sega Saturn | RetroArch `mednafen_saturn` | `.chd .cue .bin .iso` |
+| `ds` | Nintendo DS | RetroArch `melonds` | `.nds .dsi .srl` |
+| `tg16` | TurboGrafx-16 | RetroArch `mednafen_pce` | `.pce` |
+| `atari2600` | Atari 2600 | RetroArch `stella` | `.a26 .bin` |
+| `lynx` | Atari Lynx | RetroArch `handy` | `.lnx` |
+| `vb` | Virtual Boy | RetroArch `mednafen_vb` | `.vb` |
+| `ps2` | PlayStation 2 | PCSX2 (flatpak) | `.iso .chd .bin .img .cso .zso .mdf` |
+| `gamecube` / `wii` | GameCube / Wii | Dolphin (`io.github.shiiion.primehack` for *Metroid Prime Trilogy*) | `.iso .rvz .gcm .ciso .wbfs .wad` |
+| `dreamcast` | Dreamcast | Flycast (flatpak) | `.chd .cdi .gdi .cue` |
+| `psp` | PSP | PPSSPP (flatpak) | `.iso .cso .pbp` |
+| `3ds` | Nintendo 3DS | Azahar (flatpak) | `.3ds .cci .cxi .cia` |
+
+Run `python3 launcher.py --list-systems` to see this list with the on/off state for your config.
+
+## Settings in the UI
+
+Settings (from the home screen) is a controller-navigable screen containing:
+
+- **Theme** — 21 themes, live preview while you move across them.
+- **Streaming (Moonlight)** — toggle *Play on PC* on/off, *Test connection* (TCP probe of the host).
+- **Systems & emulators** — one chip per system; tap to switch its emulator on or off
+  (the library and the systems grid update immediately).
+- **Edit configuration…** — a form for room name, Moonlight host/app/port/MAC, ROM folder and
+  the optional Steam fields (type with a keyboard or from a browser — see below).
+- **System** — host diagnostics and *Rescan library*.
+
+### Editing from a laptop/browser
+
+The server binds `127.0.0.1` only. To use the Settings form from another machine, forward the
+port over SSH (no config change required):
+
+```bash
+ssh -N -L 8720:127.0.0.1:8720 user@umbra-box
+# then open http://127.0.0.1:8720/ → Settings → Edit configuration…
+```
+
+## CLI
+
+```
+launcher.py                start the UI (GTK4/WebKit window + HTTP server)
+launcher.py --web-only     only the HTTP server (development / headless configuration)
+launcher.py --print-config print the effective config (the Steam API key is masked)
+launcher.py --set k=v ...  set one or more config values (dotted paths, JSON-ish values)
+launcher.py --list-systems list systems + on/off state
+```
+
+```bash
+python3 launcher.py --set moonlight.host=192.168.1.50 moonlight.app="Steam Big Picture"
+python3 launcher.py --set systems.ps2=false systems.3ds=false
+python3 launcher.py --set room_name="Den" rom_root=/mnt/games
+python3 launcher.py --set moonlight.mac=aa:bb:cc:dd:ee:ff
+```
+
+## HTTP API (localhost only)
+
+| Method | Path | Body / result |
+| --- | --- | --- |
+| `GET` | `/api/state` | Everything the UI needs: library, busy state, host online, `systems_all`, `config` (secrets masked). |
+| `GET` | `/api/config` | Full effective config (Steam API key masked as `api_key_set: true/false`). |
+| `POST` | `/api/config` | `{"patch": {"moonlight": {"host": "…"}, "systems": {"ps2": false}}}` — deep-merged, saved, library rebuilt live. |
+| `POST` | `/api/test-host` | `{"ok": true, "online": false}` — immediate TCP probe of `moonlight.host`. |
+| `POST` | `/api/launch` | `{"kind": "moonlight"}` or `{"kind": "game", "system": "nes", "rom": "Game.nes"}`. |
+| `POST` | `/api/cancel` | Cancels a pending Moonlight wake / launch. |
+| `POST` | `/api/theme` | `{"theme": "ps2"}` — persists the theme. |
+| `POST` | `/api/rescan` | Rebuild the library and re-fetch missing covers. |
+| `POST` | `/api/power` | `{"action": "shutdown" | "restart" | "desktop"}`. |
+| `GET` | `/api/ping` | `{"ok": true, "version": "1.0.0"}`. |
+
+## Agentic setup (an AI agent over SSH)
+
+`docs/AGENT.md` is the machine-oriented runbook: exact commands, the config schema, how to
+verify each step, and the pitfalls (browser cache, WoL, flatpak overrides, kiosk restart).
+Short version:
+
+```bash
+git clone https://github.com/ExtraSharpLEGO/umbra.git ~/umbra && cd ~/umbra
+./scripts/install.sh --yes --moonlight-host <PC_IP> --roms ~/roms --room "<Room>"
+python3 launcher.py --set moonlight.mac=<PC_MAC> moonlight.app="Steam Big Picture"
+python3 launcher.py --set systems.ps2=false systems.wii=false        # turn emulators off
+curl -s http://127.0.0.1:8720/api/state | python3 -m json.tool | head  # verify
+```
+
+## Themes
+
+21 themes ship in `static/themes.css`; switch them in Settings → Theme, with `t`/`T` on a
+keyboard, or `POST /api/theme {"theme": "…"}`:
+
+`umbra` **Umbra Signature** (default, violet) · `carbon` Carbon · `crt` Phosphor · `synthwave`
+Sunset Grid · `switch` Switch · `wii` Wii · `xmb` Cross Media Bar (PSP/PS3) · `blades` Xbox 360 ·
+`indigo` GameCube · `snes` SNES · `win95` Windows 95 · `amethyst` Amethyst · `gameboy` Game Boy ·
+`atari` Atari · `beige` Beige Box · `nes` NES · `ps1` PlayStation 1 · `n64` N64 · `ds` Nintendo DS ·
+`ps2` PlayStation 2 · `xbox` Xbox.
+
+The systems grid draws the console as a CSS-3D model (voxel-block style) that spins only while
+it is the focused card and eases back to its rest pose when you leave.
+
+## Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| `PC OFFLINE` even though the PC is on | Check `moonlight.host` / `moonlight.port` (default 47989). ICMP may be blocked — Umbra uses a TCP probe, not ping. |
+| Moonlight never wakes the PC | Set `moonlight.mac` (WoL magic packet is sent to `255.255.255.255` and the host's /24 broadcast). Wake-on-LAN must be enabled in the PC's BIOS/NIC. |
+| "Requested filename does not exist" from PCSX2 | `flatpak override --user --filesystem=home:ro net.pcsx2.PCSX2` |
+| Dolphin fails with `qt.qpa.xcb` / no display | `flatpak override --user --socket=wayland org.DolphinEmu.dolphin-emu` and run inside a session with `DISPLAY` (kiosk/Xwayland provides it). |
+| Covers don't appear | `covers.fetch` must be true and the box needs internet for `raw.githubusercontent.com`; then Settings → *Rescan library*. |
+| UI shows old styles after editing static files | The WebKit kiosk caches files: restart the launcher (`kill $(pgrep -f launcher.py)`) or reload the page in a browser. |
+| No controller detected | The Gamepad API only sees a pad after its first button press — press any button. `pad_present` in `/api/state` tells whether Linux sees a pad. |
+| Kiosk doesn't start | Check `$UMBRA_HOME/logs/launcher.out` and `launcher.log`; make sure the display manager autologins the right user and session `umbra.desktop`. |
+
+## Project layout
+
+```
+launcher.py                 HTTP server + API + GTK4/WebKit window (single file)
+config.example.json         template for $UMBRA_HOME/config.json
+static/                     index.html, app.js, style.css, themes.css, motion.css, fonts/, brand/
+scripts/install.sh          installer (deps, flatpaks, data dir, config, kiosk session)
+scripts/umbra-session.sh    Wayland session entry (kwin_wayland kiosk, or Plasma after "Exit to desktop")
+scripts/umbra-kiosk.sh      runs launcher.py inside the kiosk session
+extras/retroarch.cfg        RetroArch appendconfig template (hotkeys, savestates)
+extras/umbra-wayland-session.desktop
+docs/AGENT.md               agent runbook (setup + reconfiguration over SSH)
+docs/media/                 screenshots used in this README
+tests/test_config.py        stdlib unittest suite for the config layer (python3 -m unittest)
+```
+
+## Credits & license
+
+- Code and UI: **Umbra** contributors. MIT — see [LICENSE](LICENSE).
+- Brand assets in `static/brand/` are part of the project (wordmark + app icon).
+- Fonts (bundled in `static/fonts/`): Bebas Neue, Barlow Condensed, Inter, Press Start 2P,
+  VT323 — all SIL Open Font License.
+- Box art: fetched on demand from [libretro-thumbnails](https://github.com/libretro-thumbnails)
+  (content belongs to its respective owners).
+- Umbra is an independent project: not affiliated with Nintendo, Sony, Sega, Microsoft or
+  Moonlight/Sunshine. Bring your own legally owned games.

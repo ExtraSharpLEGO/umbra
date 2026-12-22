@@ -1,0 +1,1395 @@
+#!/usr/bin/env python3
+"""UMBRA — the hybrid streaming + emulation living-room launcher.
+
+One process runs two things:
+  * a small local HTTP server (127.0.0.1:<port>) serving the UI and JSON API
+  * a fullscreen GTK4/WebKit window showing that UI (``--web-only`` skips it)
+
+Everything is driven by ``config.json`` (see ``config.example.json``): connect
+your own Moonlight/Sunshine host, choose which systems (emulators) are on,
+point at your ROM folder, and go.
+
+CLI:
+  launcher.py                  normal start (HTTP server + GTK window)
+  launcher.py --web-only       HTTP server only (UI dev / headless setup)
+  launcher.py --print-config   print the effective config (secrets masked)
+  launcher.py --set a.b=c      set one config value (dotted path, JSON-ish value)
+  launcher.py --list-systems   list emulator systems and whether they are enabled
+"""
+import datetime
+import difflib
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, unquote
+
+VERSION = "1.0.0"
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+HOME = os.path.expanduser("~")
+
+
+def _expand(path):
+    return os.path.abspath(os.path.expanduser(os.path.expandvars(path))) if path else ""
+
+
+# --- directories (override with UMBRA_HOME / UMBRA_CONFIG / UMBRA_ROMROOT) --- #
+BASE = _expand(os.environ.get("UMBRA_HOME") or os.environ.get("ARCADE_HOME") or "~/.local/share/umbra")
+CONFIG_PATH = _expand(os.environ.get("UMBRA_CONFIG") or os.path.join(BASE, "config.json"))
+COVERDIR = os.path.join(BASE, "covers")
+META_PATH = os.path.join(BASE, "library.json")
+RECENT_PATH = os.path.join(BASE, "recent.json")
+PREFS_PATH = os.path.join(BASE, "prefs.json")
+LOG_PATH = os.path.join(BASE, "logs", "launcher.log")
+FLAG_DESKTOP = os.path.join(BASE, "desktop.flag")
+COVER_CACHE = os.path.join(BASE, "cover_cache")
+COVER_MISS = os.path.join(COVER_CACHE, "misses.json")
+STEAM_CACHE = os.path.join(BASE, "steam_cache.json")
+STATIC = os.path.join(APP_DIR, "static")
+
+THEME_KEYS = ("umbra", "carbon", "crt", "synthwave", "switch", "wii", "xmb", "blades",
+              "indigo", "snes", "win95", "amethyst",
+              "gameboy", "atari", "beige", "nes", "ps1", "n64",
+              "ds", "ps2", "xbox")
+
+
+# --------------------------------------------------------------------------- #
+# configuration (config.json — every installation is different)
+# --------------------------------------------------------------------------- #
+DEFAULT_CONFIG = {
+    "room_name": "Living Room",
+    "port": 8720,
+    "rom_root": "~/roms",
+    "moonlight": {
+        "enabled": True,
+        "host": "",                    # IP / hostname of the PC running Sunshine (or NVIDIA GameStream)
+        "app": "Steam Big Picture",
+        "mac": "",                     # optional MAC for Wake-on-LAN ("aa:bb:cc:dd:ee:ff")
+        "port": 47989,
+        "label": "DESKTOP PC",
+        "flatpak": "com.moonlight_stream.Moonlight",
+    },
+    "steam": {                          # optional: random Steam library art in the hero tile
+        "enabled": False,
+        "api_key": "",
+        "steam_id": "",
+    },
+    "retroarch": {
+        "enabled": True,
+        "flatpak": "org.libretro.RetroArch",
+        "cores_dir": "~/.var/app/org.libretro.RetroArch/config/retroarch/cores",
+        "config": "",                  # optional extra --appendconfig file
+    },
+    "emulators": {                      # flatpak ids used by the non-RetroArch systems
+        "dolphin": "org.DolphinEmu.dolphin-emu",
+        "primehack": "io.github.shiiion.primehack",
+        "pcsx2": "net.pcsx2.PCSX2",
+        "ppsspp": "org.ppsspp.PPSSPP",
+        "flycast": "org.flycast.Flycast",
+        "azahar": "org.azahar_emu.Azahar",
+    },
+    "systems": {},                      # {"ps2": false, "wii": false} — off = hidden + not launched
+    "power": {
+        "shutdown": "systemctl poweroff",
+        "reboot": "systemctl reboot",
+        "allow_desktop": True,          # show "Exit to desktop" (kiosk installs only)
+    },
+    "covers": {"fetch": True},           # auto-fetch box art from libretro-thumbnails
+}
+
+CFG = {}
+
+
+def _deep_merge(base, over):
+    out = dict(base)
+    for k, v in (over or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def load_config():
+    """(Re)read config.json over the built-in defaults."""
+    global CFG
+    disk = load_json(CONFIG_PATH, {}) or {}
+    if not isinstance(disk, dict):
+        disk = {}
+    CFG = _deep_merge(DEFAULT_CONFIG, disk)
+    if not isinstance(CFG.get("systems"), dict):
+        CFG["systems"] = {}
+    return CFG
+
+
+def save_config():
+    save_json(CONFIG_PATH, CFG)
+
+
+def cget(path, default=None):
+    """Dotted config lookup: cget('moonlight.host')."""
+    node = CFG
+    for part in path.split("."):
+        if not isinstance(node, dict) or part not in node:
+            return default
+        node = node[part]
+    return node
+
+
+def config_public():
+    """Config for the UI/API — never leaks the Steam API key."""
+    out = json.loads(json.dumps(CFG))
+    st = out.get("steam")
+    if isinstance(st, dict):
+        st["api_key_set"] = bool(st.pop("api_key", ""))
+    out["config_path"] = CONFIG_PATH
+    out["version"] = VERSION
+    return out
+
+
+def _coerce(old, new):
+    """Keep the type of an existing setting when a string value comes in."""
+    if isinstance(old, bool):
+        if isinstance(new, str):
+            return new.strip().lower() in ("1", "true", "yes", "on")
+        return bool(new)
+    if isinstance(old, int) and not isinstance(old, bool):
+        try:
+            return int(new)
+        except Exception:
+            return old
+    if isinstance(old, float):
+        try:
+            return float(new)
+        except Exception:
+            return old
+    if isinstance(old, dict) and isinstance(new, dict):
+        return new
+    return new
+
+
+def set_config_path(path, value):
+    """Set one dotted config key (used by --set and POST /api/config)."""
+    parts = [p for p in path.split(".") if p]
+    if not parts:
+        return False
+    node = CFG
+    for part in parts[:-1]:
+        if not isinstance(node.get(part), dict):
+            node[part] = {}
+        node = node[part]
+    leaf = parts[-1]
+    if leaf in node:
+        node[leaf] = _coerce(node[leaf], value)
+    else:
+        if isinstance(value, str) and value.strip().lower() in ("true", "false"):
+            value = value.strip().lower() == "true"
+        node[leaf] = value
+    return True
+
+
+def system_enabled(key):
+    v = (CFG.get("systems") or {}).get(key, True)
+    return bool(v)
+
+
+def rom_root():
+    return _expand(os.environ.get("UMBRA_ROMROOT") or CFG.get("rom_root") or "~/roms")
+
+
+def port():
+    return int(os.environ.get("UMBRA_PORT") or CFG.get("port") or 8720)
+
+
+def _log_dirs():
+    return (os.path.join(BASE, "logs"), COVERDIR)
+
+
+# --------------------------------------------------------------------------- #
+# emulator catalog
+# --------------------------------------------------------------------------- #
+def _emu(name, default):
+    em = CFG.get("emulators") or {}
+    return em.get(name) or default
+
+
+def _ra(core):
+    ra = CFG.get("retroarch") or {}
+    cores = _expand(ra.get("cores_dir") or "")
+    app = ra.get("flatpak") or "org.libretro.RetroArch"
+    cmd = ["flatpak", "run", app]
+    cfg = _expand(ra.get("config") or "") or os.path.join(BASE, "config", "retroarch.cfg")
+    if cfg and os.path.exists(cfg):
+        cmd += ["--appendconfig", cfg]
+    return cmd + ["-L", os.path.join(cores, core + "_libretro.so")]
+
+
+def _dolphin(rom):
+    # Metroid Prime Trilogy runs through PrimeHack (gamepad/mouse-look dolphin fork)
+    if "metroid prime trilogy" in os.path.basename(rom).lower():
+        return ["flatpak", "run", _emu("primehack", "io.github.shiiion.primehack"), "-b", "-e", rom]
+    return ["flatpak", "run", _emu("dolphin", "org.DolphinEmu.dolphin-emu"), "-b", "-e", rom]
+
+
+def _cmd_ra(core):
+    return lambda rom: _ra(core) + [rom]
+
+
+def _cmd_pcsx2(rom):
+    return ["flatpak", "run", _emu("pcsx2", "net.pcsx2.PCSX2"), "-fullscreen", "-nogui", "-fastboot", rom]
+
+
+def _cmd_ppsspp(rom):
+    return ["flatpak", "run", "--command=PPSSPPSDL", _emu("ppsspp", "org.ppsspp.PPSSPP"),
+            "--fullscreen", "--pause-menu-exit", rom]
+
+
+def _cmd_flycast(rom):
+    return ["flatpak", "run", _emu("flycast", "org.flycast.Flycast"), "--config", "window:fullscreen=yes", rom]
+
+
+def _cmd_azahar(rom):
+    return ["flatpak", "run", _emu("azahar", "org.azahar_emu.Azahar"), "-f", rom]
+
+
+SYSTEMS = [
+    dict(key="ps2", name="PlayStation 2", short="PS2", dir="ps2",
+         exts=[".iso", ".chd", ".bin", ".img", ".cso", ".zso", ".mdf"], cmd=_cmd_pcsx2),
+    dict(key="gamecube", name="GameCube", short="NGC", dir="gamecube",
+         exts=[".iso", ".rvz", ".gcm", ".ciso", ".gcz"], cmd=_dolphin),
+    dict(key="wii", name="Wii", short="WII", dir="wii",
+         exts=[".iso", ".rvz", ".wbfs", ".wad"], cmd=_dolphin),
+    dict(key="psx", name="PlayStation", short="PS1", dir="psx",
+         exts=[".chd", ".cue", ".bin", ".img", ".pbp", ".m3u", ".iso"], cmd=_cmd_ra("swanstation")),
+    dict(key="n64", name="Nintendo 64", short="N64", dir="n64",
+         exts=[".z64", ".n64", ".v64"], cmd=_cmd_ra("mupen64plus_next")),
+    dict(key="dreamcast", name="Dreamcast", short="DC", dir="dreamcast",
+         exts=[".chd", ".cdi", ".gdi", ".cue"], cmd=_cmd_flycast),
+    dict(key="psp", name="PSP", short="PSP", dir="psp",
+         exts=[".iso", ".cso", ".pbp"], cmd=_cmd_ppsspp),
+    dict(key="ds", name="Nintendo DS", short="NDS", dir="ds",
+         exts=[".nds", ".dsi", ".srl"], cmd=_cmd_ra("melonds")),
+    dict(key="saturn", name="Sega Saturn", short="SAT", dir="saturn",
+         exts=[".chd", ".cue", ".bin", ".iso"], cmd=_cmd_ra("mednafen_saturn")),
+    dict(key="snes", name="Super Nintendo", short="SNES", dir="snes",
+         exts=[".sfc", ".smc", ".fig"], cmd=_cmd_ra("snes9x")),
+    dict(key="nes", name="Nintendo", short="NES", dir="nes",
+         exts=[".nes", ".unf", ".unif"], cmd=_cmd_ra("nestopia")),
+    dict(key="gb", name="Game Boy", short="GB", dir="gb",
+         exts=[".gb", ".dmg"], cmd=_cmd_ra("gambatte")),
+    dict(key="gbc", name="Game Boy Color", short="GBC", dir="gbc",
+         exts=[".gbc"], cmd=_cmd_ra("gambatte")),
+    dict(key="gba", name="Game Boy Advance", short="GBA", dir="gba",
+         exts=[".gba"], cmd=_cmd_ra("mgba")),
+    dict(key="genesis", name="Sega Genesis", short="GEN", dir="genesis",
+         exts=[".md", ".gen", ".bin", ".smd"], cmd=_cmd_ra("genesis_plus_gx")),
+    dict(key="sms", name="Master System", short="SMS", dir="sms",
+         exts=[".sms"], cmd=_cmd_ra("genesis_plus_gx")),
+    dict(key="gg", name="Game Gear", short="GG", dir="gg",
+         exts=[".gg"], cmd=_cmd_ra("genesis_plus_gx")),
+    dict(key="32x", name="Sega 32X", short="32X", dir="32x",
+         exts=[".32x", ".bin"], cmd=_cmd_ra("genesis_plus_gx")),
+    dict(key="segacd", name="Sega CD", short="SCD", dir="segacd",
+         exts=[".cue", ".chd", ".bin", ".iso"], cmd=_cmd_ra("genesis_plus_gx")),
+    dict(key="tg16", name="TurboGrafx-16", short="TG16", dir="tg16",
+         exts=[".pce"], cmd=_cmd_ra("mednafen_pce")),
+    dict(key="atari2600", name="Atari 2600", short="2600", dir="atari2600",
+         exts=[".a26", ".bin"], cmd=_cmd_ra("stella")),
+    dict(key="lynx", name="Atari Lynx", short="LYNX", dir="lynx",
+         exts=[".lnx"], cmd=_cmd_ra("handy")),
+    dict(key="vb", name="Virtual Boy", short="VB", dir="vb",
+         exts=[".vb"], cmd=_cmd_ra("mednafen_vb")),
+    dict(key="3ds", name="Nintendo 3DS", short="3DS", dir="3ds",
+         exts=[".3ds", ".cci", ".cxi", ".cia"], cmd=_cmd_azahar),
+]
+SYS_BY_KEY = {s["key"]: s for s in SYSTEMS}
+
+REGION_WORDS = re.compile(
+    r"(usa|u\.s\.a|europe|eur|japan|jp|world|rev|beta|proto|demo|kiosk|en,fr|en,es|en,de|"
+    r"fr,de|spain|france|germany|italy|australia|asia|korea|china|taiwan|brazil|"
+    r"translated|hack|unl|aftermarket|alt|sample|debug|promo|special|edition|"
+    r"classic|modern|virtual console|vc|disk|disc|cart|bios|n64|ntsc|pal|"
+    r"v\d+(\.\d+)?|\(\d+\)|\[.*\])", re.I)
+
+
+def clean_title(filename: str) -> str:
+    name = os.path.splitext(filename)[0]
+    name = name.replace("_", " ")
+    # drop any ( … ) group containing a known tag
+    def repl(m):
+        inner = m.group(0)[1:-1]
+        return "" if REGION_WORDS.search(inner) else m.group(0)
+    prev = None
+    while prev != name:
+        prev = name
+        name = re.sub(r"\s*\([^()]*\)", repl, name)
+        name = re.sub(r"\s*\[[^\[\]]*\]", lambda m: "" if REGION_WORDS.search(m.group(0)) else m.group(0), name)
+    name = re.sub(r"\s{2,}", " ", name).strip(" -_.,")
+    return name or os.path.splitext(filename)[0]
+
+
+# --------------------------------------------------------------------------- #
+# state
+# --------------------------------------------------------------------------- #
+class S:
+    lib = []
+    rev = ""
+    busy = None
+    proc = None
+    lock = threading.Lock()
+    pads = {"count": 0, "name": ""}
+    recent = []
+    notice_id = 0
+    notice = None
+    sysinfo = {}
+    meta = {}
+    prefs = {}
+    steam = {"ts": 0, "count": 0, "apps": []}
+    cancel = threading.Event()
+
+
+def log(msg):
+    try:
+        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+        with open(LOG_PATH, "a") as f:
+            f.write(f"[{datetime.datetime.now():%Y-%m-%d %H:%M:%S}] {msg}\n")
+    except Exception:
+        pass
+
+
+def load_json(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def save_json(path, data):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(data, f, indent=1)
+        os.replace(tmp, path)
+    except Exception as e:
+        log(f"save_json {path}: {e}")
+
+
+def notice(text):
+    S.notice_id += 1
+    S.notice = {"id": S.notice_id, "text": text}
+
+
+def cover_url(syskey, gid):
+    for ext in ("jpg", "png", "webp", "jpeg"):
+        p = os.path.join(COVERDIR, syskey, f"{gid}.{ext}")
+        if os.path.exists(p):
+            try:
+                v = int(os.path.getmtime(p))
+            except OSError:
+                v = 0
+            return f"/covers/{syskey}/{gid}.{ext}?v={v}"
+    return None
+
+
+# --- dynamic box art (libretro-thumbnails on GitHub, no API key) ------------- #
+COVER_REPOS = {
+    "nes": "Nintendo_-_Nintendo_Entertainment_System",
+    "snes": "Nintendo_-_Super_Nintendo_Entertainment_System",
+    "genesis": "Sega_-_Mega_Drive_-_Genesis",
+    "gb": "Nintendo_-_Game_Boy",
+    "gbc": "Nintendo_-_Game_Boy_Color",
+    "gba": "Nintendo_-_Game_Boy_Advance",
+    "n64": "Nintendo_-_Nintendo_64",
+    "psx": "Sony_-_PlayStation",
+    "ps2": "Sony_-_PlayStation_2",
+    "gamecube": "Nintendo_-_GameCube",
+    "wii": "Nintendo_-_Wii",
+    "dreamcast": "Sega_-_Dreamcast",
+    "psp": "Sony_-_PlayStation_Portable",
+    "ds": "Nintendo_-_Nintendo_DS",
+    "saturn": "Sega_-_Saturn",
+    "tg16": "NEC_-_PC_Engine_-_TurboGrafx_16",
+    "atari2600": "Atari_-_2600",
+    "lynx": "Atari_-_Lynx",
+    "vb": "Nintendo_-_Virtual_Boy",
+    "sms": "Sega_-_Master_System_-_Mark_III",
+    "gg": "Sega_-_Game_Gear",
+    "32x": "Sega_-_32X",
+    "segacd": "Sega_-_Mega-CD_-_Sega_CD",
+    "3ds": "Nintendo_-_Nintendo_3DS",
+}
+_cover_lock = threading.Lock()
+
+
+def _http_bytes(url, timeout=60):
+    req = urllib.request.Request(url, headers={"User-Agent": "umbra-cover-fetch"})
+    return urllib.request.urlopen(req, timeout=timeout).read()
+
+
+def _norm_title(s):
+    s = s.lower()
+    s = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", s)
+    s = re.sub(r"\b(the)\b", " ", s)
+    s = re.sub(r"[^a-z0-9]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _cover_tree(repo):
+    """Box-art file names (no dir, no .png) for a libretro-thumbnails repo, cached."""
+    os.makedirs(COVER_CACHE, exist_ok=True)
+    p = os.path.join(COVER_CACHE, repo + ".json")
+    try:
+        if time.time() - os.path.getmtime(p) < 14 * 86400:
+            return json.load(open(p))
+    except Exception:
+        pass
+    try:
+        d = json.loads(_http_bytes(
+            f"https://api.github.com/repos/libretro-thumbnails/{repo}/git/trees/master?recursive=1", 120))
+        names = [t["path"][len("Named_Boxarts/"):-4] for t in d.get("tree", [])
+                 if t["path"].startswith("Named_Boxarts/") and t["path"].lower().endswith(".png")]
+        if names:
+            json.dump(names, open(p + ".tmp", "w"))
+            os.replace(p + ".tmp", p)
+            return names
+    except Exception as e:
+        log(f"cover tree {repo}: {e}")
+    try:
+        return json.load(open(p))
+    except Exception:
+        return []
+
+
+def _pick_cover(base, names):
+    if not names:
+        return None
+    if base in names:
+        return base
+    low = base.lower()
+    bylow = {}
+    nmap = {}
+    for n in names:
+        bylow.setdefault(n.lower(), n)
+        nmap.setdefault(_norm_title(n), []).append(n)
+    if low in bylow:
+        return bylow[low]
+    nb = _norm_title(base)
+    if nmap.get(nb):
+        return sorted(nmap[nb], key=len)[0]
+    close = difflib.get_close_matches(nb, list(nmap.keys()), n=1, cutoff=0.9)
+    if close:
+        return sorted(nmap[close[0]], key=len)[0]
+    return None
+
+
+def ensure_covers():
+    """Pull missing box art for every ROM; safe to call repeatedly."""
+    if not _cover_lock.acquire(blocking=False):
+        return 0
+    got = 0
+    try:
+        normalize_covers()
+        misses = load_json(COVER_MISS, {}) or {}
+        now = time.time()
+        for s in SYSTEMS:
+            repo = COVER_REPOS.get(s["key"])
+            d = os.path.join(rom_root(), s["dir"])
+            if not repo or not os.path.isdir(d) or not system_enabled(s["key"]):
+                continue
+            files = [f for f in sorted(os.listdir(d))
+                     if not f.startswith(".") and os.path.isfile(os.path.join(d, f))
+                     and os.path.splitext(f)[1].lower() in s["exts"]]
+            need = []
+            for f in files:
+                gid = hashlib.md5(f.encode("utf-8", "ignore")).hexdigest()[:10]
+                if cover_url(s["key"], gid):
+                    continue
+                if now - float(misses.get(f"{s['key']}/{gid}", 0)) < 7 * 86400:
+                    continue
+                need.append((f, gid))
+            if not need:
+                continue
+            names = _cover_tree(repo)
+            if not names:
+                continue
+            outdir = os.path.join(COVERDIR, s["key"])
+            os.makedirs(outdir, exist_ok=True)
+            for f, gid in need:
+                base = os.path.splitext(f)[0]
+                hit = _pick_cover(base, names)
+                if not hit:
+                    misses[f"{s['key']}/{gid}"] = now
+                    log(f"cover miss: {s['key']}/{f}")
+                    continue
+                url = ("https://raw.githubusercontent.com/libretro-thumbnails/"
+                       f"{repo}/master/Named_Boxarts/{urllib.parse.quote(hit + '.png')}")
+                try:
+                    data = _http_bytes(url, 60)
+                    # libretro-thumbnails stores duplicates as tiny text aliases pointing at
+                    # another file in the same folder — follow them before giving up.
+                    for _hop in range(3):
+                        if data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff":
+                            break
+                        txt = data.decode("utf-8", "ignore").strip().splitlines()
+                        alias = txt[0].strip() if txt else ""
+                        if (not alias or len(alias) > 200 or "/" in alias
+                                or alias.startswith("version https") or " " not in alias and "." not in alias):
+                            break
+                        if not alias.lower().endswith(".png"):
+                            alias += ".png"
+                        url = ("https://raw.githubusercontent.com/libretro-thumbnails/"
+                               f"{repo}/master/Named_Boxarts/{urllib.parse.quote(alias)}")
+                        data = _http_bytes(url, 60)
+                    if data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff":
+                        tmp = os.path.join(outdir, gid + ".png.tmp")
+                        with open(tmp, "wb") as fh:
+                            fh.write(data)
+                        normalize_cover(tmp)
+                        os.replace(tmp, os.path.join(outdir, gid + ".png"))
+                        got += 1
+                        misses.pop(f"{s['key']}/{gid}", None)
+                    else:
+                        misses[f"{s['key']}/{gid}"] = now
+                        log(f"cover unusable: {s['key']}/{f} ({len(data)}b)")
+                except Exception as e:
+                    log(f"cover fetch {s['key']}/{f}: {e}")
+            if got:
+                log(f"covers fetched: {got}")
+        save_json(COVER_MISS, misses)
+        if got:
+            build_library()
+        return got
+    finally:
+        _cover_lock.release()
+
+
+def ensure_covers_async():
+    threading.Thread(target=ensure_covers, daemon=True).start()
+
+
+# --------------------------------------------------------------------------- #
+# cover normalization: every cover becomes the SAME shape (3:4 portrait)
+# --------------------------------------------------------------------------- #
+COVER_SIZE = (600, 800)
+
+
+def normalize_cover(path, force=False):
+    """Rewrite a cover to a uniform 3:4 portrait 600x800 image.
+
+    Tall art (>= roughly 3:4) is filled + centre-cropped a few px.
+    Square / landscape art (GB, SNES, N64, DS, ...) keeps its full artwork
+    full-width, centred, over a blurred/boosted copy of itself so the file
+    itself is 3:4 and the tile is always filled edge to edge.
+    """
+    try:
+        from PIL import Image, ImageFilter, ImageEnhance, ImageDraw
+    except Exception:
+        return False
+    try:
+        with Image.open(path) as im0:
+            if im0.size == COVER_SIZE and not force:
+                return True
+            im = im0.convert("RGB")
+        w, h = im.size
+        tw, th = COVER_SIZE
+        aspect = w / float(h)          # < 1 tall, > 1 wide
+
+        def fill(im_):
+            sc = max(tw / float(w), th / float(h))
+            nw = max(tw, int(round(w * sc)))
+            nh = max(th, int(round(h * sc)))
+            r = im_.resize((nw, nh), Image.LANCZOS)
+            left, top = (nw - tw) // 2, (nh - th) // 2
+            return r.crop((left, top, left + tw, top + th))
+
+        if aspect <= 0.80:             # already a tall box front
+            out = fill(im)
+        else:                          # square / landscape → blurred backdrop + centred art
+            out = fill(im).filter(ImageFilter.GaussianBlur(28))
+            out = ImageEnhance.Brightness(out).enhance(.72)
+            out = ImageEnhance.Color(out).enhance(1.5)
+            fh = max(1, int(round(h * (tw / float(w)))))
+            fg = im.resize((tw, fh), Image.LANCZOS)
+            # feather the top/bottom of the sharp art into the blurred backdrop
+            mask = Image.new("L", (tw, fh), 255)
+            d = ImageDraw.Draw(mask)
+            f = min(26, fh // 3)
+            for yy in range(f):
+                a = int(255 * (yy + 1) / float(f + 1))
+                d.line([(0, yy), (tw, yy)], fill=a)
+                d.line([(0, fh - 1 - yy), (tw, fh - 1 - yy)], fill=a)
+            out.paste(fg, (0, (th - fh) // 2), mask)
+        tmp = path + ".norm.png"
+        out.save(tmp, "PNG", optimize=True)
+        os.replace(tmp, path)
+        return True
+    except Exception as e:
+        log(f"cover normalize {os.path.basename(path)}: {e}")
+        return False
+
+
+def normalize_covers(force=False):
+    n = 0
+    try:
+        if not os.path.isdir(COVERDIR):
+            return 0
+        for sysd in sorted(os.listdir(COVERDIR)):
+            d = os.path.join(COVERDIR, sysd)
+            if not os.path.isdir(d):
+                continue
+            for fn in os.listdir(d):
+                if fn.lower().endswith((".png", ".jpg", ".jpeg")) and normalize_cover(os.path.join(d, fn), force=force):
+                    n += 1
+    except Exception as e:
+        log(f"normalize_covers: {e}")
+    return n
+
+
+def build_library():
+    meta = load_json(META_PATH, {}) or {}
+    lib = []
+    sig = []
+    for s in SYSTEMS:
+        if not system_enabled(s["key"]):
+            continue
+        d = os.path.join(rom_root(), s["dir"])
+        games = []
+        if os.path.isdir(d):
+            for fn in sorted(os.listdir(d)):
+                if fn.startswith("."):
+                    continue
+                p = os.path.join(d, fn)
+                if not os.path.isfile(p):
+                    continue
+                ext = os.path.splitext(fn)[1].lower()
+                if ext not in s["exts"]:
+                    continue
+                gid = hashlib.md5(fn.encode("utf-8", "ignore")).hexdigest()[:10]
+                m = (meta.get(s["key"]) or {}).get(fn) or {}
+                try:
+                    st = os.stat(p)
+                    sig.append([s["key"], fn, st.st_size, int(st.st_mtime)])
+                except OSError:
+                    continue
+                games.append({
+                    "id": gid,
+                    "rom": fn,
+                    "title": m.get("title") or clean_title(fn),
+                    "year": str(m.get("year") or ""),
+                    "cover": cover_url(s["key"], gid),
+                })
+        if games:
+            lib.append({
+                "key": s["key"], "name": s["name"], "short": s["short"],
+                "count": len(games), "games": games,
+            })
+    S.lib = lib
+    S.meta = meta
+    h = hashlib.md5(json.dumps(sig, sort_keys=True).encode()).hexdigest()[:12]
+    try:
+        h += hashlib.md5(open(META_PATH, "rb").read()).hexdigest()[:6]
+    except Exception:
+        pass
+    S.rev = h
+
+
+def load_recent():
+    S.recent = load_json(RECENT_PATH, []) or []
+
+
+def load_prefs():
+    p = load_json(PREFS_PATH, {}) or {}
+    if not isinstance(p, dict):
+        p = {}
+    if p.get("theme") not in THEME_KEYS:
+        p["theme"] = "umbra"
+    S.prefs = p
+
+
+def set_theme(name):
+    if name not in THEME_KEYS:
+        return None
+    S.prefs["theme"] = name
+    save_json(PREFS_PATH, S.prefs)
+    log(f"theme -> {name}")
+    return name
+
+
+def push_recent(syskey, rom, title):
+    rec = [r for r in S.recent if not (r.get("system") == syskey and r.get("rom") == rom)]
+    rec.insert(0, {"system": syskey, "rom": rom, "title": title, "ts": int(time.time())})
+    S.recent = rec[:12]
+    save_json(RECENT_PATH, S.recent)
+
+
+# --------------------------------------------------------------------------- #
+# host probing / wake
+# --------------------------------------------------------------------------- #
+_host_cache = {"ts": 0.0, "online": False}
+
+
+def host_online(force=False):
+    now = time.time()
+    if not force and now - _host_cache["ts"] < 4:
+        return _host_cache["online"]
+    ok = False
+    host = cget("moonlight.host") or ""
+    prt = int(cget("moonlight.port") or 47989)
+    if host:
+        try:
+            c = socket.create_connection((host, prt), timeout=0.6)
+            c.close()
+            ok = True
+        except Exception:
+            ok = False
+    _host_cache.update(ts=now, online=ok)
+    return ok
+
+
+def send_wol():
+    """Wake-on-LAN magic packet to the configured MAC (no-op without one)."""
+    raw = (cget("moonlight.mac") or "").replace(":", "").replace("-", "").strip()
+    if len(raw) != 12:
+        return False
+    try:
+        mac = bytes.fromhex(raw)
+    except Exception:
+        return False
+    packet = b"\xff" * 6 + mac * 16
+    targets = ["255.255.255.255"]
+    host = cget("moonlight.host") or ""
+    if host.count(".") == 3:
+        targets.append(".".join(host.split(".")[:3] + ["255"]))
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        for addr in targets:
+            try:
+                s.sendto(packet, (addr, 9))
+            except Exception:
+                pass
+        s.close()
+        return True
+    except Exception:
+        return False
+
+
+# --------------------------------------------------------------------------- #
+# launching
+# --------------------------------------------------------------------------- #
+def _set_busy(**kw):
+    S.busy = kw
+
+
+def _clear_busy():
+    S.busy = None
+
+
+def _spawn(cmd, logname):
+    logf = open(os.path.join(BASE, "logs", logname), "ab", buffering=0)
+    logf.write(f"\n=== {datetime.datetime.now():%Y-%m-%d %H:%M:%S} {' '.join(cmd)}\n".encode())
+    return subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT,
+                            start_new_session=True)
+
+
+def _wait_proc(p, watch_cancel=True):
+    """Wait for a child, terminating it promptly if a cancel was requested."""
+    while True:
+        rc = p.poll()
+        if rc is not None:
+            return rc
+        if watch_cancel and S.cancel.is_set():
+            log(f"cancel: terminating pid {p.pid}")
+            try:
+                p.terminate()
+            except Exception:
+                pass
+            try:
+                p.wait(timeout=3)
+            except Exception:
+                try:
+                    p.kill()
+                except Exception:
+                    pass
+                try:
+                    p.wait(timeout=3)
+                except Exception:
+                    pass
+            return p.returncode if p.returncode is not None else -15
+        time.sleep(0.15)
+
+
+def cancel_launch():
+    b = S.busy
+    if not b:
+        return {"ok": True, "noop": True}
+    if b.get("kind") != "moonlight" and b.get("phase") == "starting":
+        # only allow cancelling the wake/connect phase for moonlight; game launches are short
+        pass
+    S.cancel.set()
+    p = S.proc
+    if p is not None:
+        try:
+            p.terminate()
+        except Exception:
+            pass
+    log(f"cancel requested ({b.get('kind')} {b.get('phase')})")
+    return {"ok": True}
+
+
+def _run_game(syskey, rom):
+    s = SYS_BY_KEY[syskey]
+    rompath = os.path.join(rom_root(), s["dir"], rom)
+    if not os.path.isfile(rompath):
+        notice("Game file not found.")
+        _clear_busy()
+        return
+    title = clean_title(rom)
+    cmd = s["cmd"](rompath)
+    log(f"launch {syskey} {title}: {' '.join(cmd)}")
+    try:
+        p = _spawn(cmd, f"emu-{syskey}.log")
+        S.proc = p
+        _set_busy(kind="game", phase="starting", title=title, sub=f"Starting {s['name']}…",
+                  started=time.time())
+        rc = _wait_proc(p)
+        log(f"exit {syskey} {title} rc={rc}")
+        push_recent(syskey, rom, title)
+    except Exception as e:
+        log(f"launch error {e}")
+        notice(f"Could not start {title}: {e}")
+    finally:
+        S.proc = None
+        _clear_busy()
+
+
+def _run_moonlight():
+    try:
+        if not cget("moonlight.enabled") or not (cget("moonlight.host") or "").strip():
+            notice("Moonlight is not configured — add your streaming host in Settings.")
+            log("moonlight: no host configured")
+            return
+        if S.cancel.is_set():
+            log("moonlight: cancelled before wake")
+            notice("Wake cancelled.")
+            return
+        if not host_online(force=True):
+            _set_busy(kind="moonlight", phase="waking", title="PLAY ON PC",
+                      sub="Sending a wake packet to the desktop PC…", started=time.time())
+            send_wol()
+            t0 = time.time()
+            while time.time() - t0 < 90:
+                if S.cancel.is_set():
+                    log("moonlight: wake cancelled")
+                    notice("Wake cancelled.")
+                    return
+                if host_online(force=True):
+                    break
+                time.sleep(0.25)
+            if not host_online(force=True):
+                log("moonlight: host never came online")
+                notice("The desktop PC is not responding. Turn it on and try again.")
+                return
+        if S.cancel.is_set():
+            log("moonlight: cancelled before stream")
+            notice("Wake cancelled.")
+            return
+        _set_busy(kind="moonlight", phase="streaming", title="PLAY ON PC",
+                  sub="Launching Moonlight — Steam Big Picture", started=time.time())
+        mapp = cget("moonlight.flatpak") or "com.moonlight_stream.Moonlight"
+        cmd = ["flatpak", "run", mapp, "stream",
+               cget("moonlight.host") or "", cget("moonlight.app") or ""]
+        log("launch moonlight: " + " ".join(cmd))
+        p = _spawn(cmd, "moonlight.log")
+        S.proc = p
+        rc = _wait_proc(p)
+        log(f"moonlight exit rc={rc}")
+    except Exception as e:
+        log(f"moonlight error {e}")
+        notice(f"Moonlight failed to start: {e}")
+    finally:
+        S.proc = None
+        S.cancel.clear()
+        _clear_busy()
+
+
+def start_launch(payload):
+    kind = payload.get("kind")
+    with S.lock:
+        if S.busy:
+            return {"error": "Something is already running."}
+        S.cancel.clear()
+        if kind == "moonlight":
+            _set_busy(kind="moonlight", phase="connecting", title="PLAY ON PC",
+                      sub="Contacting the desktop…", started=time.time())
+            threading.Thread(target=_run_moonlight, daemon=True).start()
+            return {"ok": True}
+        if kind == "game":
+            syskey = payload.get("system")
+            rom = payload.get("rom")
+            if syskey not in SYS_BY_KEY or not rom or "/" in rom or "\\" in rom:
+                return {"error": "Bad request."}
+            s = SYS_BY_KEY[syskey]
+            if not system_enabled(syskey):
+                return {"error": "That system is disabled in Settings."}
+            if not os.path.isfile(os.path.join(rom_root(), s["dir"], rom)):
+                return {"error": "Game file not found."}
+            _set_busy(kind="game", phase="starting", title=clean_title(rom),
+                      sub=f"Starting {s['name']}…", started=time.time())
+            threading.Thread(target=_run_game, args=(syskey, rom), daemon=True).start()
+            return {"ok": True}
+    return {"error": "Bad request."}
+
+
+def do_power(action):
+    log(f"power {action}")
+    if action == "shutdown":
+        cmd = shlex.split(cget("power.shutdown") or "systemctl poweroff")
+        subprocess.Popen(cmd, start_new_session=True)
+    elif action == "restart":
+        cmd = shlex.split(cget("power.reboot") or "systemctl reboot")
+        subprocess.Popen(cmd, start_new_session=True)
+    elif action == "desktop":
+        open(FLAG_DESKTOP, "w").write("1")
+        threading.Thread(target=lambda: (time.sleep(0.4), os._exit(0)), daemon=True).start()
+        return {"ok": True}
+    return {"ok": True}
+
+
+# --------------------------------------------------------------------------- #
+# sysinfo
+# --------------------------------------------------------------------------- #
+def _local_ip():
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return ""
+
+
+def _display_info():
+    try:
+        env = dict(os.environ)
+        out = subprocess.run(["kscreen-doctor", "-o"], capture_output=True, text=True, timeout=4, env=env).stdout
+        m = re.search(r"Geometry:\s*[\d,]+ (\d+)x(\d+)", out)
+        if m:
+            return f"{m.group(1)}x{m.group(2)}"
+    except Exception:
+        pass
+    return ""
+
+
+def _uptime_str():
+    try:
+        up = float(open("/proc/uptime").read().split()[0])
+        h, m = int(up // 3600), int((up % 3600) // 60)
+        return f"{h}h {m:02d}m" if h else f"{m}m"
+    except Exception:
+        return ""
+
+
+def collect_sysinfo():
+    d = {}
+    try:
+        d["hostname"] = socket.gethostname()
+        d["ip"] = _local_ip()
+        d["display"] = _display_info()
+        du = shutil.disk_usage(BASE)
+        d["disk"] = f"{du.free / 1e9:.0f} GB free of {du.total / 1e9:.0f} GB"
+        d["uptime"] = _uptime_str()
+    except Exception:
+        pass
+    S.sysinfo = d
+
+
+# --------------------------------------------------------------------------- #
+# HTTP server
+# --------------------------------------------------------------------------- #
+CT = {
+    ".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8", ".ttf": "font/ttf", ".woff2": "font/woff2",
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
+    ".svg": "image/svg+xml", ".json": "application/json", ".ico": "image/x-icon",
+}
+
+
+def safe_join(root, rel):
+    p = os.path.normpath(os.path.join(root, rel.lstrip("/")))
+    if not p.startswith(os.path.normpath(root)):
+        return None
+    return p
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def _send(self, code, body=b"", ctype="application/octet-stream", headers=None):
+        if isinstance(body, str):
+            body = body.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except Exception:
+            pass
+
+    def _json(self, obj, code=200):
+        self._send(code, json.dumps(obj), "application/json")
+
+    def _file(self, path):
+        if not path or not os.path.isfile(path):
+            return self._send(404, "not found", "text/plain")
+        ext = os.path.splitext(path)[1].lower()
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except Exception:
+            return self._send(404, "not found", "text/plain")
+        self._send(200, data, CT.get(ext, "application/octet-stream"))
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        path = unquote(u.path)
+        if path in ("/", "/index.html"):
+            return self._file(os.path.join(STATIC, "index.html"))
+        if path.startswith("/static/"):
+            return self._file(safe_join(STATIC, path[len("/static/"):]))
+        if path.startswith("/covers/"):
+            return self._file(safe_join(COVERDIR, path[len("/covers/"):]))
+        if path == "/api/state":
+            return self._json(state_payload())
+        if path == "/api/ping":
+            return self._json({"ok": True, "version": VERSION})
+        if path == "/api/config":
+            return self._json(config_public())
+        return self._send(404, "not found", "text/plain")
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length) if length else b""
+        try:
+            body = json.loads(raw.decode() or "{}")
+        except Exception:
+            body = {}
+        if u.path == "/api/launch":
+            res = start_launch(body if isinstance(body, dict) else {})
+            return self._json(res, 200 if res.get("ok") else 400)
+        if u.path == "/api/test-host":
+            online = host_online(force=True) if (cget("moonlight.enabled") and cget("moonlight.host")) else False
+            return self._json({"ok": True, "online": online})
+        if u.path == "/api/cancel":
+            return self._json(cancel_launch())
+        if u.path == "/api/power":
+            act = (body or {}).get("action")
+            if act in ("shutdown", "restart", "desktop"):
+                return self._json(do_power(act))
+            return self._json({"error": "bad action"}, 400)
+        if u.path == "/api/pads":
+            S.pads = {"count": int(body.get("count") or 0), "name": str(body.get("name") or "")}
+            return self._json({"ok": True})
+        if u.path == "/api/log":
+            log(f"client: {raw.decode(errors='ignore')[:400]}")
+            return self._json({"ok": True})
+        if u.path == "/api/rescan":
+            threading.Thread(target=build_library, daemon=True).start()
+            ensure_covers_async()
+            return self._json({"ok": True})
+        if u.path == "/api/config":
+            patch = body.get("patch") if isinstance(body, dict) and isinstance(body.get("patch"), dict) else body
+            if not isinstance(patch, dict):
+                return self._json({"error": "bad request"}, 400)
+            apply_config_patch(patch)
+            return self._json({"ok": True, "config": config_public()})
+        if u.path == "/api/theme":
+            name = (body or {}).get("theme") if isinstance(body, dict) else None
+            ok = set_theme(name)
+            if ok:
+                return self._json({"ok": True, "theme": ok})
+            return self._json({"error": "bad theme"}, 400)
+        return self._json({"error": "not found"}, 404)
+
+
+def gamepad_present():
+    try:
+        with open("/proc/bus/input/devices") as f:
+            for line in f:
+                if line.startswith("N: Name="):
+                    n = line.lower()
+                    if ("controller" in n or "gamepad" in n or "joystick" in n) \
+                            and "keyboard" not in n and "mouse" not in n and "idle" not in n:
+                        return True
+    except Exception:
+        pass
+    return False
+
+
+# --------------------------------------------------------------------------- #
+# Steam library (Web API) — random cover art for the PLAY ON PC carousel
+# --------------------------------------------------------------------------- #
+STEAM_TTL = 7 * 86400
+
+
+def steam_enabled():
+    st = CFG.get("steam") or {}
+    if not st.get("enabled"):
+        return False
+    return bool((st.get("api_key") or "").strip() and (st.get("steam_id") or "").strip())
+
+
+def steam_load_cache():
+    try:
+        d = load_json(STEAM_CACHE, None)
+        if isinstance(d, dict) and isinstance(d.get("apps"), list):
+            return d
+    except Exception:
+        pass
+    return {"ts": 0, "count": 0, "apps": []}
+
+
+def steam_refresh(force=False):
+    """Pull owned games (appid + name + playtime) from IPlayerService/GetOwnedGames."""
+    try:
+        cur = steam_load_cache()
+        if not force and cur.get("apps") and time.time() - cur.get("ts", 0) < STEAM_TTL:
+            S.steam = cur
+            return cur
+        if not steam_enabled():
+            S.steam = steam_load_cache()
+            return S.steam
+        key = (cget("steam.api_key") or "").strip()
+        sid = str(cget("steam.steam_id") or "").strip()
+        url = ("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/"
+               "?key=" + urllib.parse.quote(key) + "&steamid=" + urllib.parse.quote(sid) +
+               "&include_appinfo=1&include_played_free_games=1&format=json")
+        req = urllib.request.Request(url, headers={"User-Agent": "umbra-launcher"})
+        with urllib.request.urlopen(req, timeout=25) as r:
+            d = json.loads(r.read().decode("utf-8", "replace"))
+        games = (d.get("response") or {}).get("games") or []
+        apps = [{"id": int(g["appid"]), "n": g.get("name") or "", "t": int(g.get("playtime_forever") or 0)}
+                for g in games if g.get("appid")]
+        out = {"ts": time.time(), "count": len(apps), "apps": apps}
+        save_json(STEAM_CACHE, out)
+        S.steam = out
+        log(f"steam: {len(apps)} games cached")
+        return out
+    except Exception as e:
+        log(f"steam refresh failed: {e}")
+        S.steam = steam_load_cache()
+        return S.steam
+
+
+def steam_refresh_async(force=False):
+    threading.Thread(target=steam_refresh, args=(force,), daemon=True).start()
+
+
+def apply_config_patch(patch, save=True):
+    """Merge a {dotted.key: value} or nested dict patch into the config, then
+    refresh everything derived from it (library, steam feed, host probe)."""
+    flat = {}
+    def walk(prefix, node):
+        for k, v in node.items():
+            key = f"{prefix}.{k}" if prefix else str(k)
+            if isinstance(v, dict) and k not in ("systems",):
+                walk(key, v)
+            else:
+                flat[key] = v
+    walk("", patch)
+    for k, v in flat.items():
+        set_config_path(k, v)
+    if save:
+        save_config()
+    log(f"config updated: {', '.join(sorted(flat))}")
+    _host_cache["ts"] = 0.0
+    load_prefs()
+    if build_library:  # noqa: F821 — defined above in module order
+        build_library()
+    if steam_enabled():
+        steam_refresh_async(force=True)
+    return CFG
+
+
+def state_payload():
+    return {
+        "rev": S.rev,
+        "clock": time.strftime("%H:%M"),
+        "kiosk": True,
+        "host": {"online": host_online() if (cget("moonlight.enabled") and cget("moonlight.host")) else False,
+                 "addr": cget("moonlight.host") or ""},
+        "busy": S.busy,
+        "systems": S.lib,
+        "recent": S.recent,
+        "pads": S.pads,
+        "pad_present": gamepad_present(),
+        "onboard": bool(os.environ.get("UMBRA_KEYBOARD") or os.environ.get("ARCADE_KEYBOARD")),
+        "notice": S.notice,
+        "sysinfo": S.sysinfo,
+        "moonlight": {"host": cget("moonlight.host") or "", "app": cget("moonlight.app") or "",
+                      "enabled": bool(cget("moonlight.enabled")), "label": cget("moonlight.label") or ""},
+        "room_name": CFG.get("room_name") or "Living Room",
+        "systems_all": [{"key": s["key"], "name": s["name"], "short": s["short"],
+                         "enabled": system_enabled(s["key"])} for s in SYSTEMS],
+        "config_path": CONFIG_PATH,
+        "config": config_public(),
+        "version": VERSION,
+        "theme": S.prefs.get("theme", "umbra"),
+        "steam": {"count": int(S.steam.get("count") or len(S.steam.get("apps") or [])),
+                  "apps": [a["id"] for a in (S.steam.get("apps") or [])]},
+        "settings": {},
+    }
+
+
+# --------------------------------------------------------------------------- #
+# GUI
+# --------------------------------------------------------------------------- #
+def run_gui():
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("WebKit", "6.0")
+    from gi.repository import Gtk, WebKit, GLib
+
+    app = Gtk.Application(application_id="io.umbra.launcher")
+
+    def on_activate(app_):
+        win = Gtk.ApplicationWindow(application=app_)
+        win.set_title("UMBRA")
+        win.set_decorated(False)
+        win.set_cursor_from_name("none")
+        try:
+            win.set_default_size(1920, 1080)
+        except Exception:
+            pass
+
+        wv = WebKit.WebView()
+        wv.set_size_request(640, 360)
+        s = wv.get_settings()
+        try:
+            s.set_enable_developer_extras(bool(os.environ.get("UMBRA_DEV") or os.environ.get("ARCADE_DEV")))
+            s.set_enable_write_console_messages_to_stdout(bool(os.environ.get("UMBRA_DEV") or os.environ.get("ARCADE_DEV")))
+            s.set_enable_smooth_scrolling(True)
+            s.set_media_playback_requires_user_gesture(False)
+        except Exception:
+            pass
+        wv.connect("context-menu", lambda *_a: True)
+        wv.load_uri(f"http://127.0.0.1:{port()}/")
+        win.set_child(wv)
+        win.present()
+        try:
+            win.fullscreen()
+        except Exception:
+            pass
+        # keep window in front if kwin decides to focus something else
+        try:
+            GLib.timeout_add_seconds(20, lambda: (win.present(), False)[1])
+        except Exception:
+            pass
+
+    app.connect("activate", on_activate)
+    app.run(None)
+
+
+def _cli_set(pairs):
+    load_config()
+    for pair in pairs:
+        if "=" not in pair:
+            print(f"bad --set argument: {pair} (expected key=value)", file=sys.stderr)
+            return 2
+        key, raw = pair.split("=", 1)
+        try:
+            val = json.loads(raw)
+        except Exception:
+            val = raw
+        set_config_path(key.strip(), val)
+    save_config()
+    print(json.dumps(config_public(), indent=2))
+    return 0
+
+
+def main():
+    args = sys.argv[1:]
+    if "--version" in args:
+        print(f"umbra {VERSION}")
+        return
+    if "--print-config" in args:
+        load_config()
+        print(json.dumps(config_public(), indent=2))
+        return
+    if "--list-systems" in args:
+        load_config()
+        for s in SYSTEMS:
+            print(f"{'on ' if system_enabled(s['key']) else 'off'}  {s['key']:10s} {s['name']}")
+        return
+    if "--set" in args:
+        i = args.index("--set") + 1
+        vals = []
+        while i < len(args) and "=" in args[i]:
+            vals.append(args[i]); i += 1
+        sys.exit(_cli_set(vals))
+
+    web_only = "--web-only" in args
+    load_config()
+    for d in _log_dirs():
+        os.makedirs(d, exist_ok=True)
+    if not os.path.exists(CONFIG_PATH):
+        save_config()                      # first run: drop an editable config.json
+        log(f"config written: {CONFIG_PATH}")
+    load_recent()
+    load_prefs()
+    collect_sysinfo()
+    build_library()
+    log(f"start umbra {VERSION} (web_only={web_only}) rev={S.rev} config={CONFIG_PATH}")
+    if cget("covers.fetch", True):
+        ensure_covers_async()
+    S.steam = steam_load_cache()
+    if steam_enabled():
+        steam_refresh_async()
+
+    srv = ThreadingHTTPServer(("127.0.0.1", port()), Handler)
+    srv.daemon_threads = True
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    # refresh sysinfo (display etc.) every 60s
+    def _refresh_sysinfo():
+        while True:
+            time.sleep(60)
+            collect_sysinfo()
+            build_library()
+    threading.Thread(target=_refresh_sysinfo, daemon=True).start()
+
+    if web_only:
+        log("web-only mode; Ctrl-C to stop")
+        try:
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            return
+    signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
+    run_gui()
+
+
+if __name__ == "__main__":
+    main()

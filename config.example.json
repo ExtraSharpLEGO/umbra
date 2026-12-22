@@ -1,0 +1,46 @@
+{
+  "room_name": "Living Room",
+  "port": 8720,
+  "rom_root": "~/roms",
+  "moonlight": {
+    "enabled": true,
+    "host": "192.168.1.50",
+    "app": "Steam Big Picture",
+    "mac": "",
+    "port": 47989,
+    "label": "DESKTOP PC",
+    "flatpak": "com.moonlight_stream.Moonlight"
+  },
+  "steam": {
+    "enabled": false,
+    "api_key": "",
+    "steam_id": ""
+  },
+  "retroarch": {
+    "enabled": true,
+    "flatpak": "org.libretro.RetroArch",
+    "cores_dir": "~/.var/app/org.libretro.RetroArch/config/retroarch/cores",
+    "config": ""
+  },
+  "emulators": {
+    "dolphin": "org.DolphinEmu.dolphin-emu",
+    "primehack": "io.github.shiiion.primehack",
+    "pcsx2": "net.pcsx2.PCSX2",
+    "ppsspp": "org.ppsspp.PPSSPP",
+    "flycast": "org.flycast.Flycast",
+    "azahar": "org.azahar_emu.Azahar"
+  },
+  "systems": {
+    "ps2": true,
+    "wii": true,
+    "3ds": false
+  },
+  "power": {
+    "shutdown": "systemctl poweroff",
+    "reboot": "systemctl reboot",
+    "allow_desktop": true
+  },
+  "covers": {
+    "fetch": true
+  }
+}
