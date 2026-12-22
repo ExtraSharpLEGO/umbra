@@ -160,6 +160,8 @@ def config_public():
 
 def _coerce(old, new):
     """Keep the type of an existing setting when a string value comes in."""
+    if isinstance(old, str) and not isinstance(new, str):
+        return str(new)
     if isinstance(old, bool):
         if isinstance(new, str):
             return new.strip().lower() in ("1", "true", "yes", "on")
@@ -1158,7 +1160,7 @@ def steam_enabled():
     st = CFG.get("steam") or {}
     if not st.get("enabled"):
         return False
-    return bool((st.get("api_key") or "").strip() and (st.get("steam_id") or "").strip())
+    return bool(str(st.get("api_key") or "").strip() and str(st.get("steam_id") or "").strip())
 
 
 def steam_load_cache():
