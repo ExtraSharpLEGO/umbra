@@ -316,6 +316,13 @@ docs/media/                 screenshots used in this README
 tests/test_config.py        stdlib unittest suite for the config layer (python3 -m unittest)
 ```
 
+## Contributing
+
+Issues and pull requests are welcome from anyone — fork, branch, make the change and open a PR.
+`main` is protected: CI must pass and **only the maintainer's review/approval can merge a PR**
+(`.github/CODEOWNERS`). See [CONTRIBUTING.md](CONTRIBUTING.md) for the ground rules (config-driven,
+no personal data, no build step) and the check commands.
+
 ## Credits & license
 
 - Code and UI: **Umbra** contributors. MIT — see [LICENSE](LICENSE).
