@@ -1002,7 +1002,7 @@ def _nav_sync():
 def nav_repeat_loop():
     """Auto-repeat while a direction is held (same feel as d-pad on the launcher UI)."""
     while True:
-        time.sleep(0.05)
+        time.sleep(0.02)
         d = _nav_held["dir"]
         if d and time.time() >= _nav_held["next"]:
             _nav_held["next"] = time.time() + NAV_REPEAT_RATE
@@ -1084,48 +1084,23 @@ def combo_pressed():
     b["menu_seq"] = S.menu_seq
     log("home+start -> game menu")
     window_action("present")
+    _nav_emit("menu")          # instant wake-up for the page (no waiting for the next state poll)
     return True
 
 
 def home_button_watcher():
     """Read evdev directly: browsers don't expose these buttons, and the page is
-    frozen while a fullscreen emulator / stream covers the kiosk window anyway."""
-    global _home_down, _start_down
+    frozen while a fullscreen emulator / stream covers the kiosk window anyway.
+    select() wakes the instant a pad reports an event — nothing blocks the hot path."""
     fds = {}
+    next_scan = 0.0
     while True:
-        time.sleep(0.4)
-        for path in list(fds):
-            if not os.path.exists(path):
-                try:
-                    fd = fds.pop(path)
-                    _stick_ranges.pop(fd, None)
-                    os.close(fd)
-                except Exception:
-                    pass
-                _home_down = _start_down = False
-                _dpad_keys.clear()
-                _hat["x"] = _hat["y"] = 0
-                _stick["x"] = _stick["y"] = 0.0
-                _nav_held["dir"] = None
-        devs = _input_devices()
-        for path, name in devs.items():
-            if path in fds:
-                continue
-            try:
-                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
-                fds[path] = fd
-                ranges = {}
-                for axis in (0, 1):
-                    r = _abs_range(fd, axis)
-                    if r:
-                        ranges[axis] = r
-                if ranges:
-                    _stick_ranges[fd] = ranges
-                S.nav_bridge = True          # at least one input device is readable: the page can rely on /api/nav
-                log(f"input watcher: {path} ({name})")
-            except Exception:
-                pass
+        now = time.time()
+        if now >= next_scan:
+            next_scan = now + 1.5
+            _rescan_devices(fds)
         if not fds:
+            time.sleep(0.2)
             continue
         try:
             ready, _, _ = select.select(list(fds.values()), [], [], 0.5)
@@ -1138,6 +1113,41 @@ def home_button_watcher():
                 continue
             if data:
                 events_in(data, stick_ranges=_stick_ranges.get(fd))
+
+
+def _rescan_devices(fds):
+    """Drop vanished input devices and open new ones (every ~1.5 s, outside the event path)."""
+    global _home_down, _start_down
+    for path in list(fds):
+        if not os.path.exists(path):
+            try:
+                fd = fds.pop(path)
+                _stick_ranges.pop(fd, None)
+                os.close(fd)
+            except Exception:
+                pass
+            _home_down = _start_down = False
+            _dpad_keys.clear()
+            _hat["x"] = _hat["y"] = 0
+            _stick["x"] = _stick["y"] = 0.0
+            _nav_held["dir"] = None
+    for path, name in _input_devices().items():
+        if path in fds:
+            continue
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+            fds[path] = fd
+            ranges = {}
+            for axis in (0, 1):
+                r = _abs_range(fd, axis)
+                if r:
+                    ranges[axis] = r
+            if ranges:
+                _stick_ranges[fd] = ranges
+            S.nav_bridge = True          # a readable input device is open: the page can rely on /api/nav
+            log(f"input watcher: {path} ({name})")
+        except Exception:
+            pass
 
 
 def _run_game(syskey, rom):
@@ -1454,18 +1464,29 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({"error": "not found"}, 404)
 
 
-def gamepad_present():
+def _controller_names():
+    out = []
     try:
         with open("/proc/bus/input/devices") as f:
             for line in f:
                 if line.startswith("N: Name="):
-                    n = line.lower()
+                    nm = line.split("=", 1)[1].strip().strip('"')
+                    n = nm.lower()
                     if ("controller" in n or "gamepad" in n or "joystick" in n) \
                             and "keyboard" not in n and "mouse" not in n and "idle" not in n:
-                        return True
+                        out.append(nm)
     except Exception:
         pass
-    return False
+    return out
+
+
+def gamepad_present():
+    return bool(_controller_names())
+
+
+def controller_name():
+    names = _controller_names()
+    return names[0] if names else ""
 
 
 # --------------------------------------------------------------------------- #
@@ -1578,6 +1599,7 @@ def state_payload():
         "version": VERSION,
         "theme": S.prefs.get("theme", "umbra"),
         "nav": {"seq": S.nav_seq, "bridge": bool(S.nav_bridge)},
+        "pad_name": controller_name(),
         "steam": {"count": int(S.steam.get("count") or len(S.steam.get("apps") or [])),
                   "apps": [a["id"] for a in (S.steam.get("apps") or [])]},
         "settings": {},

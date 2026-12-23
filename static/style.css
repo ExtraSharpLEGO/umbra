@@ -442,9 +442,10 @@ body::after {
   background: var(--btn-bg); color: var(--text); text-align: left;
   transition: border-color .14s ease, box-shadow .14s ease, transform .14s ease;
 }
-.cfg-row .cfg-k { font-family: var(--font-label); font-weight: 600; font-size: .95rem; letter-spacing: .12em; text-transform: uppercase; }
-.cfg-row .cfg-k small { display: block; font-family: var(--font-body); font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--dim2); font-size: .82rem; margin-top: .2rem; }
+.cfg-row .cfg-k { flex: 1 1 auto; min-width: 0; padding-right: 1rem; font-family: var(--font-label); font-weight: 600; font-size: .95rem; letter-spacing: .12em; text-transform: uppercase; }
+.cfg-row .cfg-k small { display: block; font-family: var(--font-body); font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--dim2); font-size: .82rem; margin-top: .2rem; overflow-wrap: anywhere; }
 .cfg-row .cfg-v {
+  flex: 0 0 auto; white-space: nowrap;
   font-family: var(--font-label); font-weight: 700; font-size: .9rem; letter-spacing: .16em;
   padding: .25rem .7rem; border-radius: var(--r-chip); border: 1px solid var(--line-strong); color: var(--dim);
 }

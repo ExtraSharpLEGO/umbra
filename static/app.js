@@ -664,6 +664,44 @@
     restoreFocus();
   }
 
+  /* the in-game-menu shortcut, worded for the pad that is actually connected */
+  function menuGuide() {
+    const name = ((DATA && DATA.pad_name) || (DATA && DATA.pads && DATA.pads.name) || '').trim();
+    const low = name.toLowerCase();
+    let combo = 'HOME + START';
+    let label = 'Home / Guide + Start';
+    if (/nintendo|switch|joy-?con|pro controller/.test(low)) {
+      combo = 'HOME + PLUS';
+      label = 'HOME button + + (Plus)';
+    } else if (/playstation|dualsense|dualshock|sony|ps[345]|^wireless controller$/.test(low)) {
+      combo = 'PS + OPTIONS';
+      label = 'PS button + Options';
+    } else if (/xbox|x-?input|microsoft/.test(low)) {
+      combo = 'GUIDE + START';
+      label = 'Xbox (Guide) button + Start';
+    } else if (/8bitdo/.test(low)) {
+      // 8BitDo in XInput mode: the centre "guide" button is Home
+      combo = 'GUIDE + START';
+      label = 'Guide (Home) button + Start';
+    }
+    return { name: name || 'No controller detected', combo, label };
+  }
+
+  function controllerGuideHTML() {
+    const g = menuGuide();
+    return `
+        <div class="section-head">Controller</div>
+        <div class="cfg-list">
+          <div class="cfg-row" data-key="pad-guide">
+            <span class="cfg-k">In-game menu <small>${esc(g.name)} &mdash; ${esc(g.label)}</small></span>
+            <span class="cfg-v on">${esc(g.combo)}</span>
+          </div>
+        </div>
+        <div class="cfg-note">Press <strong>${esc(g.label)}</strong> while a game runs or a Moonlight stream is live
+          &rarr; <em>Back to game</em> / <em>Quit game</em> (or <em>Back to stream</em> / <em>Stop streaming</em>).
+          Both buttons within ~0.8 s, either order. Disable with <code>input.game_menu</code>.</div>`;
+  }
+
   function renderSettings() {
     const si = DATA.sysinfo || {};
     const si2 = DATA.settings || {};
@@ -700,6 +738,7 @@
         <div class="section-head">Theme</div>
         <div class="theme-grid">${themeCards}</div>
         ${settingsConfigHTML()}
+        ${controllerGuideHTML()}
         <div class="section-head">System</div>
         <div class="kv">${rows.map(r => `<div class="k">${esc(r[0])}</div><div class="v">${esc(r[1])}</div>`).join('')}</div>
         <div class="settings-actions">
@@ -1301,7 +1340,9 @@
         const j = await r.json();
         if (j && typeof j.seq === 'number' && j.seq > navSince) {
           navSince = j.seq;
-          if (j.dir && navActive()) moveFocus(j.dir);
+          if (j.dir === 'menu') {
+            if (DATA && DATA.busy && !gameMenu) openGameMenu(DATA.busy);
+          } else if (j.dir && navActive()) moveFocus(j.dir);
         }
       } catch (e) {
         await new Promise(res => setTimeout(res, 500));
@@ -1335,6 +1376,6 @@
   (async function boot() {
     try { applyTheme(localStorage.getItem('umbra-theme') || localStorage.getItem('arcade-theme') || 'umbra'); } catch (e) {}
     await tick();
-    setInterval(tick, 900);
+    setInterval(tick, 300);
   })();
 })();
