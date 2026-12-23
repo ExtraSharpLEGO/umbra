@@ -38,7 +38,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, unquote
 
-VERSION = "0.2.2-beta"
+VERSION = "0.2.3-beta"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 
@@ -1419,19 +1419,44 @@ def start_launch(payload):
     return {"error": "Bad request."}
 
 
+def _run_power(candidates):
+    """Run the first power command that succeeds. `sudo -n` is preferred (the installer adds a
+    NOPASSWD rule for systemctl poweroff/reboot); plain `systemctl poweroff` needs a polkit agent
+    or an active local session, which the bare kwin kiosk session does not have."""
+    for cmd in candidates:
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        except Exception as e:
+            log(f"power: {' '.join(cmd)} failed: {e}")
+            continue
+        if r.returncode == 0:
+            log("power: ran " + " ".join(cmd))
+            return {"ok": True}
+        log(f"power: {' '.join(cmd)} rc={r.returncode} {(r.stderr or '').strip()[:160]}")
+    log("power: all candidates failed")
+    return {"ok": False, "error": "power command failed — see the launcher log"}
+
+
 def do_power(action):
     log(f"power {action}")
-    if action == "shutdown":
-        cmd = shlex.split(cget("power.shutdown") or "systemctl poweroff")
-        subprocess.Popen(cmd, start_new_session=True)
-    elif action == "restart":
-        cmd = shlex.split(cget("power.reboot") or "systemctl reboot")
-        subprocess.Popen(cmd, start_new_session=True)
-    elif action == "desktop":
+    if action == "desktop":
         open(FLAG_DESKTOP, "w").write("1")
         threading.Thread(target=lambda: (time.sleep(0.4), os._exit(0)), daemon=True).start()
         return {"ok": True}
-    return {"ok": True}
+    if action not in ("shutdown", "restart", "reboot"):
+        return {"ok": False, "error": "bad action"}
+    want = "shutdown" if action == "shutdown" else "reboot"
+    base = shlex.split(cget(f"power.{want}") or "") or ["systemctl",
+                                                         "poweroff" if want == "shutdown" else "reboot"]
+    cands = []
+    helper = os.path.join(HOME, "clean_poweroff.sh")
+    if want == "shutdown" and base[:1] == ["systemctl"] and os.path.isfile(helper):
+        # disconnect Moonlight gracefully so the host can reset its displays, then power off
+        cands.append(["sudo", "-n", "/bin/bash", helper])
+    if base[:1] != ["sudo"] and os.path.exists("/usr/bin/sudo"):
+        cands.append(["sudo", "-n"] + base)
+    cands.append(base)
+    return _run_power(cands)
 
 
 # --------------------------------------------------------------------------- #

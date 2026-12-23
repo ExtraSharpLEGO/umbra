@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.3-beta — 2026-12-22
+
+### Fixed — power menu "Shut down" / "Restart" did nothing
+- The confirm button ("Shut down now" / "Restart now") carried the same `action: 'power'` as the menu
+  entry, so choosing it just re-opened the confirm dialog — `/api/power` was never called (the
+  launcher log showed no `power shutdown` line at all). The confirm item now uses its own action
+  (`power-do` → `doPower(...)`).
+- `do_power()` ran `systemctl poweroff` unprivileged: in the bare kwin kiosk session there is no polkit
+  agent, so it was refused. It now tries `sudo -n` first (the installer adds a NOPASSWD rule for
+  `/usr/bin/systemctl poweroff|reboot|suspend`), falls back to plain `systemctl`, and logs each attempt
+  with its exit code (`power: ran …` or `power: … rc=1 …`). On boxes with `~/clean_poweroff.sh`
+  (graceful Moonlight disconnect first) that is tried first for shutdown.
+- Verified on the box with `power.shutdown` pointed at a harmless command: Home hold 2 s → Shut down →
+  Shut down now → `power shutdown` in the log → command executed; the real commands are listed in
+  `sudo -n -l`.
+
 ## 0.2.2-beta — 2026-12-22
 
 ### Corrected — Moonlight stream resolution

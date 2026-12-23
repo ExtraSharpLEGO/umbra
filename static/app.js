@@ -995,7 +995,7 @@
   function openConfirm(power) {
     const label = power === 'restart' ? 'Restart now' : 'Shut down now';
     modalItems([
-      { label, icon: power === 'restart' ? '⟳' : '⏻', action: 'power', power, danger: true },
+      { label, icon: power === 'restart' ? '⟳' : '⏻', action: 'power-do', power, danger: true },
       { label: 'Cancel', icon: '✕', action: 'open-power', sub: 'back' },
     ], power === 'restart' ? 'RESTART' : 'SHUT DOWN', 'CONFIRM');
   }
@@ -1029,6 +1029,7 @@
       else openConfirm(el.dataset.power);
       return;
     }
+    if (a === 'power-do') { doPower(el.dataset.power); return; }
     if (a === 'rescan') {
       try { await fetch('/api/rescan', { method: 'POST' }); } catch (e) {}
       return;
