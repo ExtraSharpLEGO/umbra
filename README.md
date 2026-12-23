@@ -57,6 +57,10 @@ agent can set up or reconfigure a box over SSH.
 
 - **Controller-first UI** — 8BitDo / Xbox-style pads (standard Gamepad API mapping), keyboard
   works too (arrows, Enter, Esc, `m` = power menu, `t` = cycle theme, `[` / `]` = prev/next system).
+  D-pad + left stick navigation is read from the raw input devices (evdev), not just the browser's
+  Gamepad API: WebKitGTK ignores hat-axis d-pads, which is how 8BitDo Ultimate 2, Switch Pro and
+  several others report theirs — the launcher long-polls `GET /api/nav?since=<seq>` to push presses
+  to the page, so every controller's d-pad works.
 - **In-game menu with Home + Start** — while a local game runs *or* a Moonlight stream is active,
   press **Home/Guide/PS + Start** on any pad: the launcher comes forward with a small menu —
   *Back to game/stream* or *Quit game* / *Stop streaming*. Works with Xbox, PlayStation, Switch Pro

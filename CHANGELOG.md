@@ -15,6 +15,17 @@
   `{action: quit|resume|open}` for scripting; `busy.menu` / `busy.menu_seq` appear in `/api/state`
   while the menu is open.
 
+### Fixed — d-pad navigation (all controllers)
+- **The 8BitDo / Switch Pro / hat-axis d-pad now navigates.** WebKitGTK never reports a d-pad that
+  comes in as an ABS_HAT0X/Y hat (8BitDo Ultimate 2 in XInput mode has no BTN_DPAD_* keys at all), and
+  its axis mapping folds trigger axes onto the stick axes. The launcher's evdev watcher now reads the
+  d-pad (hat axes *and* `BTN_DPAD_*` buttons) and the left stick directly, and pushes directions to
+  the page over a long-poll (`GET /api/nav?since=<seq>`), with 420 ms / 150 ms auto-repeat. `/api/state`
+  reports `nav: {seq, bridge}`; when the bridge is active the page stops reading directions from the
+  Gamepad API (buttons/actions still come from it).
+- Directions are ignored while a game or stream covers the launcher (so the game's own d-pad can't
+  shift the UI behind it) and are live again inside the in-game menu.
+
 ### Fixed / Changed — controller navigation
 - **Settings is now navigable top-to-bottom with the d-pad.** Navigation is row-based: up/down always
   move exactly one visual row (theme grid → Streaming rows → system chips → action buttons) and

@@ -18,6 +18,9 @@
   let pendingScroll = null;      // scroll offsets kept across a re-render
   let lastMenuSeq = 0;           // controller Home press while a game runs (from the launcher)
   let gameMenu = false;          // the in-game menu modal is open
+  let NAV_BRIDGE = false;        // launcher pushes d-pad/stick directions over /api/nav
+  let navStarted = false;
+  let navSince = 0;
   const lastFocus = { home: null, systems: null, settings: null, games: {} };
 
   /* ---------------- themes ---------------- */
@@ -1102,6 +1105,13 @@
       }
       updateChrome();
       syncOverlay();
+      const nb = !!(s.nav && s.nav.bridge);
+      if (nb !== NAV_BRIDGE) NAV_BRIDGE = nb;
+      if (NAV_BRIDGE && !navStarted) {
+        navStarted = true;
+        navSince = (s.nav && s.nav.seq) || 0;
+        navLoop();
+      }
       if (s.busy && (s.busy.kind === 'game' || (s.busy.kind === 'moonlight' && s.busy.phase === 'streaming'))
           && s.busy.menu && s.busy.menu_seq !== lastMenuSeq) {
         lastMenuSeq = s.busy.menu_seq;
@@ -1198,6 +1208,10 @@
   //  - left stick (axes 0/1) always works too
   // We read all of them and OR them together so any pad, mapped or not, can drive the menus.
   function readPadDirs(pad, out) {
+    // With the launcher's evdev bridge running, directions come from /api/nav: WebKitGTK can't
+    // see hat-axis d-pads (8BitDo Ultimate 2, Switch Pro) and its axis mapping folds triggers
+    // onto the stick axes anyway — better to let evdev be the single source of truth.
+    if (NAV_BRIDGE) return out;
     const b = pad.buttons || [];
     if (padDown(b[12])) out.up = true;
     if (padDown(b[13])) out.down = true;
@@ -1275,6 +1289,23 @@
       const now = !!acts[act];
       if (now && !gpState.prev[act]) gpAction(act);
       gpState.prev[act] = now;
+    }
+  }
+
+  /* ---- d-pad / stick navigation pushed by the launcher (evdev) ---- */
+  function navActive() { return !DATA || !DATA.busy || modalOpen(); }
+  async function navLoop() {
+    while (true) {
+      try {
+        const r = await fetch('/api/nav?since=' + navSince, { cache: 'no-store' });
+        const j = await r.json();
+        if (j && typeof j.seq === 'number' && j.seq > navSince) {
+          navSince = j.seq;
+          if (j.dir && navActive()) moveFocus(j.dir);
+        }
+      } catch (e) {
+        await new Promise(res => setTimeout(res, 500));
+      }
     }
   }
 

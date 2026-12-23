@@ -18,6 +18,7 @@ CLI:
 """
 import datetime
 import difflib
+import fcntl
 import hashlib
 import json
 import os
@@ -365,6 +366,10 @@ class S:
     gtk_win = None          # the Gtk.ApplicationWindow (kiosk window mode only)
     glib = None             # GLib module, for thread-safe window calls
     menu_seq = 0            # monotonic counter: every Home+Start press gets a fresh number
+    nav_seq = 0             # d-pad navigation events pushed to the page (see /api/nav)
+    nav_last = {"seq": 0, "dir": ""}
+    nav_cond = threading.Condition()
+    nav_bridge = False      # True once the evdev d-pad bridge is running
 
 
 
@@ -872,6 +877,33 @@ _start_down = False
 _home_last = 0.0
 _start_last = 0.0
 
+# D-pad: WebKitGTK ignores hat axes (ABS_HAT0X/Y) and a lot of pads (8BitDo Ultimate 2 in
+# XInput mode, Switch Pro, …) report the d-pad as a hat — the browser never sees it. So the
+# watcher reads the d-pad straight from evdev (hat axes OR BTN_DPAD_* buttons) and the page
+# long-polls /api/nav for direction events instead of relying on the Gamepad API.
+DPAD_BUTTONS = {544: "up", 545: "down", 546: "left", 547: "right"}   # BTN_DPAD_UP/DOWN/LEFT/RIGHT
+HAT_AXES = {16: "x", 17: "y"}                                        # ABS_HAT0X / ABS_HAT0Y
+NAV_REPEAT_DELAY = 0.42
+NAV_REPEAT_RATE = 0.15
+_dpad_keys = set()
+_hat = {"x": 0, "y": 0}
+_stick = {"x": 0.0, "y": 0.0}
+_nav_held = {"dir": None, "next": 0.0}
+_stick_ranges = {}          # fd -> {axis: (min, max)}
+STICK_DEADZONE = 0.55
+
+
+def _abs_range(fd, axis):
+    """(min, max) of an absolute axis, via EVIOCGABS — used to normalise the stick."""
+    buf = bytearray(24)
+    try:
+        fcntl.ioctl(fd, 0x80184540 + axis, buf)
+    except Exception:
+        return None
+    _value, lo, hi, _fuzz, _flat, _res = struct.unpack("6i", buf)
+    return (lo, hi) if hi > lo else None
+_used_axes = set()
+
 
 def _input_devices():
     """event device path -> name, from /proc/bus/input/devices (skips keyboard/mouse faces)."""
@@ -927,13 +959,81 @@ def _feed_key(code, val, now=None):
     return False
 
 
-def events_in(data, now=None):
-    """Parse a raw evdev read; returns True if a Home+Start combo fired."""
+def _nav_dir():
+    """Current d-pad direction from held BTN_DPAD_* keys and the hat axes (buttons win)."""
+    for d in ("up", "down", "left", "right"):
+        if d in _dpad_keys:
+            return d
+    x, y = _hat["x"], _hat["y"]
+    if x < 0:
+        return "left"
+    if x > 0:
+        return "right"
+    if y < 0:
+        return "up"
+    if y > 0:
+        return "down"
+    sx, sy = _stick["x"], _stick["y"]
+    if max(abs(sx), abs(sy)) >= STICK_DEADZONE:
+        if abs(sx) >= abs(sy):
+            return "left" if sx < 0 else "right"
+        return "up" if sy < 0 else "down"
+    return None
+
+
+def _nav_emit(direction):
+    S.nav_seq = int(getattr(S, "nav_seq", 0) or 0) + 1
+    S.nav_last = {"seq": S.nav_seq, "dir": direction}
+    with S.nav_cond:
+        S.nav_cond.notify_all()
+
+
+def _nav_sync():
+    """Recompute the d-pad direction; emit on change and arm the auto-repeat timer."""
+    cur = _nav_dir()
+    if cur == _nav_held["dir"]:
+        return
+    _nav_held["dir"] = cur
+    if cur:
+        _nav_held["next"] = time.time() + NAV_REPEAT_DELAY
+        _nav_emit(cur)
+
+
+def nav_repeat_loop():
+    """Auto-repeat while a direction is held (same feel as d-pad on the launcher UI)."""
+    while True:
+        time.sleep(0.05)
+        d = _nav_held["dir"]
+        if d and time.time() >= _nav_held["next"]:
+            _nav_held["next"] = time.time() + NAV_REPEAT_RATE
+            _nav_emit(d)
+
+
+def events_in(data, now=None, stick_ranges=None):
+    """Parse a raw evdev read: d-pad + left stick -> /api/nav, Home+Start -> game menu.
+    Returns True if the Home+Start combo fired."""
     fired = False
     for off in range(0, len(data) - _EVENT.size + 1, _EVENT.size):
         _sec, _usec, typ, code, val = _EVENT.unpack_from(data, off)
-        if typ == 1 and _feed_key(code, val, now):      # EV_KEY
-            fired = True
+        if typ == 1:                                    # EV_KEY
+            if code in DPAD_BUTTONS and val != 2:
+                if val:
+                    _dpad_keys.add(DPAD_BUTTONS[code])
+                else:
+                    _dpad_keys.discard(DPAD_BUTTONS[code])
+                _nav_sync()
+            if _feed_key(code, val, now):
+                fired = True
+        elif typ == 3:                                  # EV_ABS
+            if code in HAT_AXES:                        # hats: -1 / 0 / 1
+                _hat["x" if code == 16 else "y"] = val
+                _nav_sync()
+            elif code in (0, 1) and stick_ranges:       # left stick (ABS_X / ABS_Y)
+                lo, hi = stick_ranges.get(code) or (-32768, 32767)
+                mid = (lo + hi) / 2.0
+                span = (hi - mid) or 1.0
+                _stick["x" if code == 0 else "y"] = max(-1.0, min(1.0, (val - mid) / span))
+                _nav_sync()
     return fired
 
 
@@ -997,16 +1097,31 @@ def home_button_watcher():
         for path in list(fds):
             if not os.path.exists(path):
                 try:
-                    os.close(fds.pop(path))
+                    fd = fds.pop(path)
+                    _stick_ranges.pop(fd, None)
+                    os.close(fd)
                 except Exception:
                     pass
                 _home_down = _start_down = False
+                _dpad_keys.clear()
+                _hat["x"] = _hat["y"] = 0
+                _stick["x"] = _stick["y"] = 0.0
+                _nav_held["dir"] = None
         devs = _input_devices()
         for path, name in devs.items():
             if path in fds:
                 continue
             try:
-                fds[path] = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                fds[path] = fd
+                ranges = {}
+                for axis in (0, 1):
+                    r = _abs_range(fd, axis)
+                    if r:
+                        ranges[axis] = r
+                if ranges:
+                    _stick_ranges[fd] = ranges
+                S.nav_bridge = True          # at least one input device is readable: the page can rely on /api/nav
                 log(f"input watcher: {path} ({name})")
             except Exception:
                 pass
@@ -1022,7 +1137,7 @@ def home_button_watcher():
             except Exception:
                 continue
             if data:
-                events_in(data)
+                events_in(data, stick_ranges=_stick_ranges.get(fd))
 
 
 def _run_game(syskey, rom):
@@ -1262,6 +1377,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "version": VERSION})
         if path == "/api/config":
             return self._json(config_public())
+        if path == "/api/nav":
+            # long-poll: sleep until a new d-pad direction is pushed (up to 12 s)
+            try:
+                since = int(urllib.parse.parse_qs(u.query).get("since", ["0"])[0])
+            except Exception:
+                since = 0
+            deadline = time.time() + 12.0
+            with S.nav_cond:
+                while S.nav_seq <= since:
+                    remain = deadline - time.time()
+                    if remain <= 0:
+                        break
+                    S.nav_cond.wait(min(remain, 1.0))
+            if S.nav_seq > since:
+                return self._json({"seq": S.nav_seq, "dir": S.nav_last.get("dir") or ""})
+            return self._json({"seq": since, "dir": ""})
         return self._send(404, "not found", "text/plain")
 
     def do_POST(self):
@@ -1446,6 +1577,7 @@ def state_payload():
         "config": config_public(),
         "version": VERSION,
         "theme": S.prefs.get("theme", "umbra"),
+        "nav": {"seq": S.nav_seq, "bridge": bool(S.nav_bridge)},
         "steam": {"count": int(S.steam.get("count") or len(S.steam.get("apps") or [])),
                   "apps": [a["id"] for a in (S.steam.get("apps") or [])]},
         "settings": {},
@@ -1564,6 +1696,7 @@ def main():
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
     threading.Thread(target=home_button_watcher, daemon=True).start()
+    threading.Thread(target=nav_repeat_loop, daemon=True).start()
     # refresh sysinfo (display etc.) every 60s
     def _refresh_sysinfo():
         while True:

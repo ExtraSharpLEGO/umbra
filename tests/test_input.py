@@ -22,18 +22,32 @@ def ev(typ, code, val):
     return struct.pack("llHHi", 0, 0, typ, code, val)
 
 
-class Combo(unittest.TestCase):
+class Base(unittest.TestCase):
     def setUp(self):
         L._home_down = L._start_down = False
         L._home_last = L._start_last = 0.0
+        L._dpad_keys.clear()
+        L._hat["x"] = L._hat["y"] = 0
+        L._stick["x"] = L._stick["y"] = 0.0
+        L._nav_held["dir"] = None
         self._busy = L.S.busy
-        L.S.busy = {"kind": "game", "phase": "starting", "title": "Test Game"}
-        L.S.menu_seq = 0
-        L.CFG["input"] = {"game_menu": True}
+        self._seq_before = L.S.nav_seq
 
     def tearDown(self):
         L.S.busy = self._busy
         L._home_down = L._start_down = False
+        L._dpad_keys.clear()
+        L._hat["x"] = L._hat["y"] = 0
+        L._stick["x"] = L._stick["y"] = 0.0
+        L._nav_held["dir"] = None
+
+
+class Combo(Base):
+    def setUp(self):
+        super().setUp()
+        L.S.busy = {"kind": "game", "phase": "starting", "title": "Test Game"}
+        L.S.menu_seq = 0
+        L.CFG["input"] = {"game_menu": True}
 
     def test_home_alone_does_nothing(self):
         self.assertFalse(L.events_in(ev(EV_KEY, HOME, 1) + ev(EV_SYN, 0, 0), now=100.0))
@@ -113,6 +127,65 @@ class Combo(unittest.TestCase):
         L.events_in(ev(EV_KEY, HOME, 1), now=100.0)
         self.assertFalse(L.events_in(ev(EV_KEY, START, 1), now=100.1))
         self.assertNotIn("menu", L.S.busy)
+
+
+class DPadNav(Base):
+    RANGES = {0: (-32768, 32767), 1: (-32768, 32767)}
+
+    def press(self, code, val, typ=3, ranges=None):
+        L.events_in(ev(typ, code, val), stick_ranges=ranges)
+        return L.S.nav_last
+
+    def test_hat_axis_directions(self):
+        self.assertEqual(self.press(17, 1)["dir"], "down")     # ABS_HAT0Y +1
+        self.assertEqual(self.press(17, -1)["dir"], "up")
+        self.assertEqual(self.press(17, 0)["dir"], "up")       # release: no new event
+        self.assertEqual(self.press(16, -1)["dir"], "left")
+        self.assertEqual(self.press(16, 1)["dir"], "right")
+
+    def test_hat_seq_only_on_change(self):
+        self.press(17, 1)
+        seq = L.S.nav_seq
+        self.press(17, 1)
+        self.press(17, 1)
+        self.assertEqual(L.S.nav_seq, seq)
+        self.press(17, 0)
+        self.assertEqual(L.S.nav_seq, seq)
+
+    def test_dpad_buttons(self):
+        self.assertEqual(self.press(544, 1, typ=EV_KEY)["dir"], "up")     # BTN_DPAD_UP
+        self.press(544, 0, typ=EV_KEY)
+        self.assertEqual(self.press(545, 1, typ=EV_KEY)["dir"], "down")   # BTN_DPAD_DOWN
+        self.press(545, 0, typ=EV_KEY)
+        self.assertIsNone(L._nav_held["dir"])
+        self.assertEqual(self.press(546, 1, typ=EV_KEY)["dir"], "left")
+        self.press(546, 0, typ=EV_KEY)
+        self.assertEqual(self.press(547, 1, typ=EV_KEY)["dir"], "right")
+
+    def test_left_stick(self):
+        self.assertEqual(self.press(0, 26000, ranges=self.RANGES)["dir"], "right")
+        self.press(0, 0, ranges=self.RANGES)
+        self.assertEqual(self.press(1, -26000, ranges=self.RANGES)["dir"], "up")
+        self.press(1, 0, ranges=self.RANGES)
+        self.assertIsNone(L._nav_held["dir"])
+
+    def test_stick_deadzone(self):
+        self.press(0, 4000, ranges=self.RANGES)
+        self.assertIsNone(L._nav_held["dir"])
+        self.assertEqual(L.S.nav_seq, self._seq_before)
+
+    def test_stick_on_0_255_axis(self):
+        self.assertEqual(self.press(0, 250, ranges={0: (0, 255)})["dir"], "right")
+        self.assertEqual(self.press(0, 5, ranges={0: (0, 255)})["dir"], "left")
+
+    def test_repeat_armed_after_press(self):
+        self.press(17, 1)
+        self.assertGreater(L._nav_held["next"], 0)
+        self.assertEqual(L._nav_held["dir"], "down")
+        L._nav_held["next"] = 0            # pretend the repeat delay elapsed
+        L.nav_repeat_loop  # loop runs in its own thread
+        L._nav_emit(L._nav_held["dir"])
+        self.assertEqual(L.S.nav_last["dir"], "down")
 
 
 class QuitGame(unittest.TestCase):
