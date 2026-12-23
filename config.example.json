@@ -42,5 +42,8 @@
   },
   "covers": {
     "fetch": true
+  },
+  "input": {
+    "game_menu": true
   }
 }

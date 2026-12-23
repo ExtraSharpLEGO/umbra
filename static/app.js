@@ -16,6 +16,8 @@
   let lastNoticeId = 0;
   let hostTest = '';
   let pendingScroll = null;      // scroll offsets kept across a re-render
+  let lastMenuSeq = 0;           // controller Home press while a game runs (from the launcher)
+  let gameMenu = false;          // the in-game menu modal is open
   const lastFocus = { home: null, systems: null, settings: null, games: {} };
 
   /* ---------------- themes ---------------- */
@@ -902,6 +904,32 @@
     const first = $('#modal-items .focusable');
     if (first) setFocus(first);
   }
+  /* ---------------- in-game menu (controller Home button) ---------------- */
+  function postGameMenu(action) {
+    try {
+      fetch('/api/game-menu', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
+    } catch (e) {}
+  }
+  function openGameMenu(b) {
+    gameMenu = true;
+    const moon = b && b.kind === 'moonlight';
+    try { fetch('/api/log', { method: 'POST', body: 'gm-open seq=' + (b && b.menu_seq) + ' ' + (b && b.kind) + ' title=' + ((b && b.title) || '') }); } catch (e) {}
+    hideOverlay();
+    modalItems(moon ? [
+      { label: 'Back to stream', icon: '\u25B6', action: 'resume-game', sub: 'resume' },
+      { label: 'Stop streaming', icon: '\u23FB', action: 'quit-game', danger: true, sub: 'disconnect' },
+    ] : [
+      { label: 'Back to game', icon: '\u25B6', action: 'resume-game', sub: 'resume' },
+      { label: 'Quit game', icon: '\u23FB', action: 'quit-game', danger: true, sub: 'close the game' },
+    ], moon ? 'STREAM MENU' : 'GAME MENU', String((b && b.title) || 'PLAYING').toUpperCase());
+  }
+  function closeGameMenu(resume) {
+    gameMenu = false;
+    try { fetch('/api/log', { method: 'POST', body: 'gm-close resume=' + !!resume }); } catch (e) {}
+    closeModal();
+    if (resume) postGameMenu('resume');
+  }
+
   function openPowerModal() {
     modalItems([
       { label: 'Shut down', icon: '⏻', action: 'power', power: 'shutdown', sub: 'power off the box' },
@@ -951,6 +979,8 @@
       try { await fetch('/api/rescan', { method: 'POST' }); } catch (e) {}
       return;
     }
+    if (a === 'quit-game') { closeGameMenu(false); postGameMenu('quit'); return; }
+    if (a === 'resume-game') { closeGameMenu(true); return; }
     if (a === 'open-config') { view = 'config'; render(); return; }
     if (a === 'save-config') { await saveConfig(); return; }
     if (a === 'toggle-system') { toggleSystem(el.dataset.system); return; }
@@ -959,7 +989,7 @@
   }
 
   function goBack() {
-    if (modalOpen()) { closeModal(); backTone(); return; }
+    if (modalOpen()) { if (gameMenu) closeGameMenu(true); else closeModal(); backTone(); return; }
     backTone();
     if (view === 'config') { view = 'settings'; render(); return; }
     if (view === 'games') { view = 'systems'; render(); return; }
@@ -1025,6 +1055,7 @@
     const b = DATA && DATA.busy;
     const hint = $('#overlay-hint');
     if (!b) { if (hint) hint.innerHTML = ''; if (!elOverlay.dataset.hold) hideOverlay(); return; }
+    if (b.menu) { if (hint) hint.innerHTML = ''; hideOverlay(); return; }   // game menu modal is showing instead
     const p = PHASES[b.phase] || ['', '', ''];
     showOverlay({
       kicker: p[0], title: b.title || p[1], sub: b.sub || p[1], icon: p[2],
@@ -1071,6 +1102,11 @@
       }
       updateChrome();
       syncOverlay();
+      if (s.busy && (s.busy.kind === 'game' || (s.busy.kind === 'moonlight' && s.busy.phase === 'streaming'))
+          && s.busy.menu && s.busy.menu_seq !== lastMenuSeq) {
+        lastMenuSeq = s.busy.menu_seq;
+        if (!gameMenu) openGameMenu(s.busy);
+      }
       if (s.rev !== lastRev) {
         lastRev = s.rev;
         if (!skipRender) pendingRender = true;
@@ -1114,7 +1150,7 @@
   document.addEventListener('click', (e) => {
     const f = e.target.closest('.focusable');
     if (!f) return;
-    if (DATA && DATA.busy) return;
+    if (DATA && DATA.busy && !modalOpen()) return;
     setFocus(f);
     activate(f);
   });
@@ -1126,8 +1162,12 @@
 
   function gpAction(act) {
     if (DATA && DATA.busy) {
-      if (act === 'back' && DATA.busy.kind === 'moonlight') cancelBusy();
-      return;
+      if (!modalOpen()) {
+        if (act === 'back' && DATA.busy.kind === 'moonlight' && DATA.busy.phase !== 'streaming') { cancelBusy(); return; }
+        if (act === 'back' && gameMenu) closeGameMenu(true);
+        return;
+      }
+      // a modal is up (in-game menu): fall through so it can be navigated
     }
     switch (act) {
       case 'left': moveFocus('left'); break;

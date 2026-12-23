@@ -57,6 +57,10 @@ agent can set up or reconfigure a box over SSH.
 
 - **Controller-first UI** — 8BitDo / Xbox-style pads (standard Gamepad API mapping), keyboard
   works too (arrows, Enter, Esc, `m` = power menu, `t` = cycle theme, `[` / `]` = prev/next system).
+- **In-game menu with Home + Start** — while a local game runs *or* a Moonlight stream is active,
+  press **Home/Guide/PS + Start** on any pad: the launcher comes forward with a small menu —
+  *Back to game/stream* or *Quit game* / *Stop streaming*. Works with Xbox, PlayStation, Switch Pro
+  and 8BitDo pads (the launcher watches the raw input devices, so no emulator hotkey config needed).
 - **Moonlight streaming tile** — hosts, app name, WoL MAC and port all come from `config.json`;
   shows live ONLINE/OFFLINE state via a TCP probe; the wake wait is cancelable (B / Esc).
 - **Library from folders** — drop ROMs/ISOs in `~/roms/<system>/` and hit *Rescan library*.
@@ -84,6 +88,9 @@ agent can set up or reconfigure a box over SSH.
 | `flatpak` apps | Moonlight + whichever emulators you want (installed by `install.sh --emulators`) |
 
 Display/input: any pad the browser's Gamepad API sees works; tested with **8BitDo Ultimate 2 Wireless** (XInput mode).
+The in-game menu (Home + Start) reads the kernel input devices directly, so it covers Xbox / PlayStation /
+Switch Pro / 8BitDo pads alike — the watcher needs read access to `/dev/input/event*` (logind grants it
+to the logged-in desktop user automatically).
 
 ## Install
 
@@ -178,6 +185,7 @@ override with `UMBRA_HOME=`). It is created on first run from
 | `systems.<key>` | `false` hides that system and refuses launches (i.e. switch an emulator off). |
 | `power.*` | Commands the power buttons run (`shutdown`, `reboot`); `allow_desktop` shows *Exit to desktop*. |
 | `covers.fetch` | `false` = never fetch box art from the network. |
+| `input.game_menu` | `false` = disable the **Home + Start** in-game menu. |
 
 ### Systems and their emulators
 

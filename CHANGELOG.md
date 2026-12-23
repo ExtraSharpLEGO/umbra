@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Added — in-game menu (Home + Start)
+- **Press Home (Guide / PS) + Start** while a game is running — or while a Moonlight stream is
+  active — to bring the launcher back with a two-item menu: *Back to game* (default) / *Quit game*,
+  or *Back to stream* / *Stop streaming* for Moonlight. Quit terminates the emulator's whole process
+  group (flatpak sandbox included); Back minimizes the launcher so the game gets focus again.
+- Works on **Xbox, PlayStation, Switch Pro and 8BitDo controllers**: the launcher watches the kernel
+  input devices for `BTN_MODE` / `KEY_HOME` / `KEY_HOMEPAGE` (Home) and `BTN_START` (Start), so no
+  per-emulator hotkey configuration is needed. The two presses just have to land within 0.8 s of each
+  other, in either order.
+- Config key `input.game_menu` (default `true`) switches it off. New endpoint `POST /api/game-menu`
+  `{action: quit|resume|open}` for scripting; `busy.menu` / `busy.menu_seq` appear in `/api/state`
+  while the menu is open.
+
 ### Fixed / Changed — controller navigation
 - **Settings is now navigable top-to-bottom with the d-pad.** Navigation is row-based: up/down always
   move exactly one visual row (theme grid → Streaming rows → system chips → action buttons) and

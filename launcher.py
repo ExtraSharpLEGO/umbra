@@ -22,10 +22,12 @@ import hashlib
 import json
 import os
 import re
+import select
 import shlex
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -106,6 +108,7 @@ DEFAULT_CONFIG = {
         "allow_desktop": True,          # show "Exit to desktop" (kiosk installs only)
     },
     "covers": {"fetch": True},           # auto-fetch box art from libretro-thumbnails
+    "input": {"game_menu": True},         # controller Home+Start opens the in-game menu (emulators and Moonlight)
 }
 
 CFG = {}
@@ -359,6 +362,10 @@ class S:
     prefs = {}
     steam = {"ts": 0, "count": 0, "apps": []}
     cancel = threading.Event()
+    gtk_win = None          # the Gtk.ApplicationWindow (kiosk window mode only)
+    glib = None             # GLib module, for thread-safe window calls
+    menu_seq = 0            # monotonic counter: every Home+Start press gets a fresh number
+
 
 
 def log(msg):
@@ -852,6 +859,172 @@ def cancel_launch():
     return {"ok": True}
 
 
+# --------------------------------------------------------------------------- #
+# controller Home + Start -> game menu (quit a running emulator / stop streaming)
+# --------------------------------------------------------------------------- #
+HOME_KEYS = (102, 172, 316)       # KEY_HOME (Switch Pro / 8BitDo S-mode), KEY_HOMEPAGE, BTN_MODE (Xbox / PS / 8BitDo X-mode)
+START_KEYS = (315,)               # BTN_START — the Start / Options / "+" button on every controller
+COMBO_WINDOW = 0.8                # seconds: the two presses count as a combo when they land this close together
+_EVENT = struct.Struct("llHHi")    # struct input_event on 64-bit Linux
+
+_home_down = False
+_start_down = False
+_home_last = 0.0
+_start_last = 0.0
+
+
+def _input_devices():
+    """event device path -> name, from /proc/bus/input/devices (skips keyboard/mouse faces)."""
+    out = {}
+    try:
+        with open("/proc/bus/input/devices") as f:
+            blocks = f.read().split("\n\n")
+        for block in blocks:
+            name, handlers = "", []
+            for line in block.splitlines():
+                if line.startswith("N: Name="):
+                    name = line.split("=", 1)[1].strip().strip('"')
+                elif line.startswith("H: Handlers="):
+                    handlers = line.split("=", 1)[1].split()
+            if not name:
+                continue
+            low = name.lower()
+            if any(x in low for x in ("keyboard", "mouse", "touchpad", "video bus", "power button")):
+                continue
+            for h in handlers:
+                if h.startswith("event"):
+                    out["/dev/input/" + h] = name
+    except Exception:
+        pass
+    return out
+
+
+def _feed_key(code, val, now=None):
+    """Track Home and Start state; fire the menu combo when both are pressed together.
+    val: 1 = press, 0 = release, 2 = auto-repeat (ignored).  Returns True if the combo fired."""
+    global _home_down, _start_down, _home_last, _start_last
+    if val == 2 or code not in HOME_KEYS + START_KEYS:
+        return False
+    now = time.time() if now is None else now
+    if code in HOME_KEYS:
+        if val:
+            _home_down = True
+            _home_last = now
+        else:
+            _home_down = False
+    if code in START_KEYS:
+        if val:
+            _start_down = True
+            _start_last = now
+        else:
+            _start_down = False
+    if not val:
+        return False
+    if code in HOME_KEYS and (_start_down or (now - _start_last) <= COMBO_WINDOW):
+        return combo_pressed()
+    if code in START_KEYS and (_home_down or (now - _home_last) <= COMBO_WINDOW):
+        return combo_pressed()
+    return False
+
+
+def events_in(data, now=None):
+    """Parse a raw evdev read; returns True if a Home+Start combo fired."""
+    fired = False
+    for off in range(0, len(data) - _EVENT.size + 1, _EVENT.size):
+        _sec, _usec, typ, code, val = _EVENT.unpack_from(data, off)
+        if typ == 1 and _feed_key(code, val, now):      # EV_KEY
+            fired = True
+    return fired
+
+
+def window_action(action):
+    """present / minimize the launcher window (the GTK loop runs on another thread)."""
+    win, g = S.gtk_win, S.glib
+    if win is None or g is None:
+        return False
+    fn = {"present": win.present, "minimize": win.minimize}.get(action)
+    if fn is None:
+        return False
+    try:
+        g.idle_add(lambda: (fn(), False)[1])
+        return True
+    except Exception:
+        return False
+
+
+def quit_game():
+    """Terminate the running emulator (or Moonlight) — its whole process group, sandbox included."""
+    p = S.proc
+    log("game menu: quit requested")
+    if p is not None:
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+        except Exception:
+            try:
+                p.terminate()
+            except Exception:
+                pass
+    return {"ok": True}
+
+
+def combo_pressed():
+    """Home + Start: raise the launcher and open the game menu — during a local game
+    or an active Moonlight stream."""
+    b = S.busy
+    if not b or cget("input.game_menu", True) is False:
+        return False
+    if b.get("kind") == "game":
+        pass
+    elif b.get("kind") == "moonlight" and b.get("phase") == "streaming":
+        pass
+    else:
+        return False
+    b["menu"] = True
+    S.menu_seq = int(getattr(S, "menu_seq", 0) or 0) + 1     # global: a new session's first press must still be new
+    b["menu_seq"] = S.menu_seq
+    log("home+start -> game menu")
+    window_action("present")
+    return True
+
+
+def home_button_watcher():
+    """Read evdev directly: browsers don't expose these buttons, and the page is
+    frozen while a fullscreen emulator / stream covers the kiosk window anyway."""
+    global _home_down, _start_down
+    fds = {}
+    while True:
+        time.sleep(0.4)
+        for path in list(fds):
+            if not os.path.exists(path):
+                try:
+                    os.close(fds.pop(path))
+                except Exception:
+                    pass
+                _home_down = _start_down = False
+        devs = _input_devices()
+        for path, name in devs.items():
+            if path in fds:
+                continue
+            try:
+                fds[path] = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                log(f"input watcher: {path} ({name})")
+            except Exception:
+                pass
+        if not fds:
+            continue
+        try:
+            ready, _, _ = select.select(list(fds.values()), [], [], 0.5)
+        except Exception:
+            continue
+        for fd in ready:
+            try:
+                data = os.read(fd, _EVENT.size * 64)
+            except Exception:
+                continue
+            if data:
+                events_in(data)
+
+
 def _run_game(syskey, rom):
     s = SYS_BY_KEY[syskey]
     rompath = os.path.join(rom_root(), s["dir"], rom)
@@ -876,6 +1049,7 @@ def _run_game(syskey, rom):
     finally:
         S.proc = None
         _clear_busy()
+        window_action("present")           # come back to the launcher once the game closes
 
 
 def _run_moonlight():
@@ -1106,6 +1280,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "online": online})
         if u.path == "/api/cancel":
             return self._json(cancel_launch())
+        if u.path == "/api/game-menu":
+            act = (body or {}).get("action") if isinstance(body, dict) else None
+            if act == "quit":
+                return self._json(quit_game())
+            if act == "resume":
+                if S.busy and S.busy.get("kind") == "game":
+                    S.busy.pop("menu", None)
+                window_action("minimize")
+                return self._json({"ok": True})
+            if act == "open":
+                ok = combo_pressed()
+                return self._json({"ok": True, "menu": ok})
+            return self._json({"error": "bad action"}, 400)
         if u.path == "/api/power":
             act = (body or {}).get("action")
             if act in ("shutdown", "restart", "desktop"):
@@ -1299,6 +1486,8 @@ def run_gui():
         wv.connect("context-menu", lambda *_a: True)
         wv.load_uri(f"http://127.0.0.1:{port()}/")
         win.set_child(wv)
+        S.gtk_win = win
+        S.glib = GLib
         win.present()
         try:
             win.fullscreen()
@@ -1306,7 +1495,7 @@ def run_gui():
             pass
         # keep window in front if kwin decides to focus something else
         try:
-            GLib.timeout_add_seconds(20, lambda: (win.present(), False)[1])
+            GLib.timeout_add_seconds(20, lambda: ((win.present() if not S.busy else None), False)[1])
         except Exception:
             pass
 
@@ -1374,6 +1563,7 @@ def main():
     srv.daemon_threads = True
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
+    threading.Thread(target=home_button_watcher, daemon=True).start()
     # refresh sysinfo (display etc.) every 60s
     def _refresh_sysinfo():
         while True:
