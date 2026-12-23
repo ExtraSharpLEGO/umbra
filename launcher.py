@@ -870,12 +870,15 @@ def cancel_launch():
 HOME_KEYS = (102, 172, 316)       # KEY_HOME (Switch Pro / 8BitDo S-mode), KEY_HOMEPAGE, BTN_MODE (Xbox / PS / 8BitDo X-mode)
 START_KEYS = (315,)               # BTN_START — the Start / Options / "+" button on every controller
 COMBO_WINDOW = 0.8                # seconds: the two presses count as a combo when they land this close together
+POWER_HOLD_SECONDS = 2.0          # Home held on its own this long (no Start) -> power menu
 _EVENT = struct.Struct("llHHi")    # struct input_event on 64-bit Linux
 
 _home_down = False
 _start_down = False
 _home_last = 0.0
 _start_last = 0.0
+_home_hold_start = 0.0            # when the current Home press began (0 = not down)
+_home_hold_latched = False        # combo fired, or power emitted, during this Home press
 
 # D-pad: WebKitGTK ignores hat axes (ABS_HAT0X/Y) and a lot of pads (8BitDo Ultimate 2 in
 # XInput mode, Switch Pro, …) report the d-pad as a hat — the browser never sees it. So the
@@ -932,18 +935,24 @@ def _input_devices():
 
 
 def _feed_key(code, val, now=None):
-    """Track Home and Start state; fire the menu combo when both are pressed together.
+    """Track Home and Start state; fire the menu combo when both are pressed together and
+    remember when a Home-only press started (2 s hold -> power menu).
     val: 1 = press, 0 = release, 2 = auto-repeat (ignored).  Returns True if the combo fired."""
-    global _home_down, _start_down, _home_last, _start_last
+    global _home_down, _start_down, _home_last, _start_last, _home_hold_start, _home_hold_latched
     if val == 2 or code not in HOME_KEYS + START_KEYS:
         return False
     now = time.time() if now is None else now
     if code in HOME_KEYS:
         if val:
+            if not _home_down:
+                _home_hold_start = now
+                _home_hold_latched = False
             _home_down = True
             _home_last = now
         else:
             _home_down = False
+            _home_hold_start = 0.0
+            _home_hold_latched = False
     if code in START_KEYS:
         if val:
             _start_down = True
@@ -953,10 +962,29 @@ def _feed_key(code, val, now=None):
     if not val:
         return False
     if code in HOME_KEYS and (_start_down or (now - _start_last) <= COMBO_WINDOW):
+        _home_hold_latched = True
         return combo_pressed()
     if code in START_KEYS and (_home_down or (now - _home_last) <= COMBO_WINDOW):
+        _home_hold_latched = True
         return combo_pressed()
     return False
+
+
+def _check_power_hold(now=None):
+    """Home held on its own for POWER_HOLD_SECONDS (no Start) -> open the power menu.
+    Only when the launcher owns the screen: during a game/stream the game menu is Home+Start."""
+    global _home_hold_latched
+    if not _home_down or _start_down or _home_hold_latched or not _home_hold_start:
+        return False
+    now = time.time() if now is None else now
+    if now - _home_hold_start < POWER_HOLD_SECONDS:
+        return False
+    _home_hold_latched = True
+    if S.busy is not None:
+        return False
+    log("home hold 2s -> power menu")
+    _nav_emit("power")
+    return True
 
 
 def _nav_dir():
@@ -1000,13 +1028,14 @@ def _nav_sync():
 
 
 def nav_repeat_loop():
-    """Auto-repeat while a direction is held (same feel as d-pad on the launcher UI)."""
+    """Auto-repeat while a direction is held, and watch the Home hold timer."""
     while True:
         time.sleep(0.02)
         d = _nav_held["dir"]
         if d and time.time() >= _nav_held["next"]:
             _nav_held["next"] = time.time() + NAV_REPEAT_RATE
             _nav_emit(d)
+        _check_power_hold()
 
 
 def events_in(data, now=None, stick_ranges=None):
@@ -1117,7 +1146,7 @@ def home_button_watcher():
 
 def _rescan_devices(fds):
     """Drop vanished input devices and open new ones (every ~1.5 s, outside the event path)."""
-    global _home_down, _start_down
+    global _home_down, _start_down, _home_hold_start, _home_hold_latched
     for path in list(fds):
         if not os.path.exists(path):
             try:
@@ -1127,6 +1156,8 @@ def _rescan_devices(fds):
             except Exception:
                 pass
             _home_down = _start_down = False
+            _home_hold_start = 0.0
+            _home_hold_latched = False
             _dpad_keys.clear()
             _hat["x"] = _hat["y"] = 0
             _stick["x"] = _stick["y"] = 0.0

@@ -30,6 +30,8 @@ class Base(unittest.TestCase):
         L._hat["x"] = L._hat["y"] = 0
         L._stick["x"] = L._stick["y"] = 0.0
         L._nav_held["dir"] = None
+        L._home_hold_start = 0.0
+        L._home_hold_latched = False
         self._busy = L.S.busy
         self._seq_before = L.S.nav_seq
 
@@ -40,6 +42,8 @@ class Base(unittest.TestCase):
         L._hat["x"] = L._hat["y"] = 0
         L._stick["x"] = L._stick["y"] = 0.0
         L._nav_held["dir"] = None
+        L._home_hold_start = 0.0
+        L._home_hold_latched = False
 
 
 class Combo(Base):
@@ -186,6 +190,63 @@ class DPadNav(Base):
         L.nav_repeat_loop  # loop runs in its own thread
         L._nav_emit(L._nav_held["dir"])
         self.assertEqual(L.S.nav_last["dir"], "down")
+
+
+class PowerHold(Base):
+    """Power menu = Home held alone for 2 s (never Start, never Y)."""
+
+    def setUp(self):
+        super().setUp()
+        L.S.busy = None
+        L.S.nav_last = {"seq": L.S.nav_seq, "dir": ""}
+
+    def home(self, val, t):
+        L.events_in(ev(EV_KEY, HOME, val), now=t)
+
+    def test_short_hold_does_nothing(self):
+        self.home(1, 100.0)
+        self.assertFalse(L._check_power_hold(now=101.5))
+        self.assertEqual(L.S.nav_last["dir"], "")
+
+    def test_two_seconds_emits_power_once(self):
+        self.home(1, 100.0)
+        self.assertFalse(L._check_power_hold(now=101.9))
+        self.assertTrue(L._check_power_hold(now=102.0))
+        self.assertEqual(L.S.nav_last["dir"], "power")
+        seq = L.S.nav_seq
+        self.assertFalse(L._check_power_hold(now=103.0))      # latched while still held
+        self.assertFalse(L._check_power_hold(now=110.0))
+        self.assertEqual(L.S.nav_seq, seq)
+
+    def test_release_resets_and_next_hold_works(self):
+        self.home(1, 100.0)
+        self.home(0, 100.5)
+        self.assertFalse(L._check_power_hold(now=105.0))
+        self.home(1, 110.0)
+        self.assertTrue(L._check_power_hold(now=112.0))
+
+    def test_combo_suppresses_the_power_hold(self):
+        L.S.busy = {"kind": "game", "phase": "starting", "title": "Test Game"}
+        self.home(1, 100.0)
+        L.events_in(ev(EV_KEY, START, 1), now=100.2)          # Home+Start -> game menu
+        L.S.busy = None
+        self.assertFalse(L._check_power_hold(now=103.0))     # still latched, no power
+        self.assertEqual(L.S.nav_last["dir"], "menu")
+
+    def test_busy_screen_never_gets_the_power_menu(self):
+        L.S.busy = {"kind": "moonlight", "phase": "streaming", "title": "PLAY ON PC"}
+        self.home(1, 100.0)
+        self.assertFalse(L._check_power_hold(now=103.0))
+        self.assertEqual(L.S.nav_last["dir"], "")
+
+    def test_start_alone_is_not_the_power_menu(self):
+        L.events_in(ev(EV_KEY, START, 1), now=100.0)
+        self.assertFalse(L._check_power_hold(now=110.0))
+        self.assertEqual(L.S.nav_last["dir"], "")
+
+    def test_switch_pro_home_key_hold(self):
+        L.events_in(ev(EV_KEY, HOME_SWITCH, 1), now=100.0)
+        self.assertTrue(L._check_power_hold(now=102.1))
 
 
 class QuitGame(unittest.TestCase):

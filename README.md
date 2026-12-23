@@ -65,6 +65,9 @@ agent can set up or reconfigure a box over SSH.
   press **Home/Guide/PS + Start** on any pad: the launcher comes forward with a small menu —
   *Back to game/stream* or *Quit game* / *Stop streaming*. Works with Xbox, PlayStation, Switch Pro
   and 8BitDo pads (the launcher watches the raw input devices, so no emulator hotkey config needed).
+- **Power menu = hold Home 2 s** — holding the Home/Guide/PS button on its own for two seconds opens
+  the power menu (Start or Y no longer open it, so the Home + Start combo can't trigger it by
+  accident). Settings → Controller shows both shortcuts for the pad that is connected.
 - **Moonlight streaming tile** — hosts, app name, WoL MAC and port all come from `config.json`;
   shows live ONLINE/OFFLINE state via a TCP probe; the wake wait is cancelable (B / Esc).
 - **Library from folders** — drop ROMs/ISOs in `~/roms/<system>/` and hit *Rescan library*.

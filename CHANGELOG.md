@@ -15,6 +15,14 @@
   `{action: quit|resume|open}` for scripting; `busy.menu` / `busy.menu_seq` appear in `/api/state`
   while the menu is open.
 
+### Changed — power menu on Home hold
+- The **power menu is no longer bound to Start or Y** (Start is half of the Home + Start in-game
+  menu combo, so it was opening the power menu by accident). It now opens only when **Home is held
+  on its own for 2 seconds** with the launcher on screen (during a game/stream the hold is ignored —
+  Home + Start remains the in-game menu). Detected in the launcher's evdev watcher and pushed to the
+  page as a `power` event on `/api/nav`; the footer hint now reads `HOME · Hold 2s · Power`;
+  Settings → Controller documents both shortcuts.
+
 ### Changed — responsiveness + controller guide
 - **Settings → Controller** shows the connected pad and its own in-game-menu shortcut (8BitDo/Xbox:
   Guide + Start, PlayStation: PS + Options, Switch Pro: HOME + Plus), plus a one-line reminder that it

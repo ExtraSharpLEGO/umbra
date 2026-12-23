@@ -670,21 +670,26 @@
     const low = name.toLowerCase();
     let combo = 'HOME + START';
     let label = 'Home / Guide + Start';
+    let home = 'Home / Guide button';
     if (/nintendo|switch|joy-?con|pro controller/.test(low)) {
       combo = 'HOME + PLUS';
       label = 'HOME button + + (Plus)';
+      home = 'HOME button';
     } else if (/playstation|dualsense|dualshock|sony|ps[345]|^wireless controller$/.test(low)) {
       combo = 'PS + OPTIONS';
       label = 'PS button + Options';
+      home = 'PS button';
     } else if (/xbox|x-?input|microsoft/.test(low)) {
       combo = 'GUIDE + START';
       label = 'Xbox (Guide) button + Start';
+      home = 'Xbox (Guide) button';
     } else if (/8bitdo/.test(low)) {
       // 8BitDo in XInput mode: the centre "guide" button is Home
       combo = 'GUIDE + START';
       label = 'Guide (Home) button + Start';
+      home = 'Guide (Home) button';
     }
-    return { name: name || 'No controller detected', combo, label };
+    return { name: name || 'No controller detected', combo, label, home };
   }
 
   function controllerGuideHTML() {
@@ -696,10 +701,15 @@
             <span class="cfg-k">In-game menu <small>${esc(g.name)} &mdash; ${esc(g.label)}</small></span>
             <span class="cfg-v on">${esc(g.combo)}</span>
           </div>
+          <div class="cfg-row" data-key="pad-power">
+            <span class="cfg-k">Power menu <small>hold the ${esc(g.home)} on its own for 2 seconds</small></span>
+            <span class="cfg-v">HOLD 2S</span>
+          </div>
         </div>
-        <div class="cfg-note">Press <strong>${esc(g.label)}</strong> while a game runs or a Moonlight stream is live
+        <div class="cfg-note">In-game menu: press <strong>${esc(g.label)}</strong> while a game runs or a Moonlight stream is live
           &rarr; <em>Back to game</em> / <em>Quit game</em> (or <em>Back to stream</em> / <em>Stop streaming</em>).
-          Both buttons within ~0.8 s, either order. Disable with <code>input.game_menu</code>.</div>`;
+          Both buttons within ~0.8 s, either order. Power menu: hold the ${esc(g.home)} alone for 2 s &mdash; Start alone
+          never opens it. Disable the in-game menu with <code>input.game_menu</code>.</div>`;
   }
 
   function renderSettings() {
@@ -1225,7 +1235,8 @@
       case 'down': moveFocus('down'); break;
       case 'select': if (focusables().includes(focusEl)) activate(focusEl); break;
       case 'back': goBack(); break;
-      case 'menu': case 'start': openPowerModal(); break;
+      // 'menu' (Y) and 'start' do nothing here: power menu = hold Home 2 s (pushed from the launcher),
+      // and Start is half of the Home+Start in-game menu combo.
       case 'lb': if (view === 'games') cycleSystem(-1); break;
       case 'rb': if (view === 'games') cycleSystem(1); break;
     }
@@ -1342,6 +1353,8 @@
           navSince = j.seq;
           if (j.dir === 'menu') {
             if (DATA && DATA.busy && !gameMenu) openGameMenu(DATA.busy);
+          } else if (j.dir === 'power') {
+            if (!modalOpen()) openPowerModal();
           } else if (j.dir && navActive()) moveFocus(j.dir);
         }
       } catch (e) {
