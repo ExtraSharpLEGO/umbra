@@ -15,6 +15,15 @@
   `{action: quit|resume|open}` for scripting; `busy.menu` / `busy.menu_seq` appear in `/api/state`
   while the menu is open.
 
+### Changed — responsiveness + controller guide
+- **Settings → Controller** shows the connected pad and its own in-game-menu shortcut (8BitDo/Xbox:
+  Guide + Start, PlayStation: PS + Options, Switch Pro: HOME + Plus), plus a one-line reminder that it
+  works during games and Moonlight streams.
+- **Less input lag**: the evdev watcher no longer sleeps 0.4 s per loop (device rescan moved to a 1.5 s
+  timer, `select()` wakes on the event) — hat press → navigation state measured 2–4 ms; auto-repeat
+  tick 50 → 20 ms; the page polls state every 300 ms instead of 900 ms; Home + Start pushes a `menu`
+  event over `/api/nav` so the in-game menu opens immediately instead of on the next state poll.
+
 ### Fixed — d-pad navigation (all controllers)
 - **The 8BitDo / Switch Pro / hat-axis d-pad now navigates.** WebKitGTK never reports a d-pad that
   comes in as an ABS_HAT0X/Y hat (8BitDo Ultimate 2 in XInput mode has no BTN_DPAD_* keys at all), and
