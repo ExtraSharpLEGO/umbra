@@ -38,7 +38,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, unquote
 
-VERSION = "0.2.0-beta"
+VERSION = "0.2.1-beta"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 
@@ -1061,8 +1061,73 @@ def events_in(data, now=None, stick_ranges=None):
     return fired
 
 
+KWIN_RAISE_JS = """(function () {
+    var action = %s;
+    var wins = (typeof workspace.windowList === "function") ? workspace.windowList() : workspace.clientList();
+    for (var i = 0; i < wins.length; ++i) {
+        var w = wins[i];
+        var id = (String(w.resourceClass || "") + " " + String(w.desktopFileName || "") + " " + String(w.caption || "")).toLowerCase();
+        if (id.indexOf("umbra") < 0) continue;
+        if (action === "minimize") { w.minimized = true; }
+        else { workspace.activeWindow = w; }
+    }
+})();
+"""
+
+
+def _busctl_user(*args):
+    env = dict(os.environ)
+    env.setdefault("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid())
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/%d/bus" % os.getuid())
+    try:
+        subprocess.run(["busctl", "--user", *args], env=env, timeout=3,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except Exception:
+        return False
+
+
+def kwin_script(action):
+    """Ask KWin (its scripting interface) to reactivate / minimize the Umbra window.
+    On Wayland GTK's present() can be denied by focus-stealing prevention — e.g. while a
+    fullscreen Moonlight stream owns the screen — so this is the reliable fallback."""
+    path = os.path.join(BASE, "kwin_umbra.js")
+    try:
+        os.makedirs(BASE, exist_ok=True)
+        with open(path, "w") as f:
+            f.write(KWIN_RAISE_JS % json.dumps("minimize" if action == "minimize" else "raise"))
+    except Exception:
+        return False
+    ok = False
+    ok |= _busctl_user("call", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting",
+                       "unloadScript", "s", "kwin_umbra")
+    ok |= _busctl_user("call", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting",
+                       "loadScript", "s", path)
+    ok |= _busctl_user("call", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", "start")
+    return ok
+
+
+def _check_window_state(action):
+    win = S.gtk_win
+    if win is None:
+        return False
+    try:
+        active = bool(win.is_active())
+    except Exception:
+        return False
+    if action == "present" and not active:
+        log("window: present denied -> kwin raise")
+        kwin_script("raise")
+    elif action == "minimize" and active:
+        log("window: minimize ignored -> kwin minimize")
+        kwin_script("minimize")
+    return False
+
+
 def window_action(action):
-    """present / minimize the launcher window (the GTK loop runs on another thread)."""
+    """present / minimize the launcher window (the GTK loop runs on another thread).
+    Verifies ~0.45 s later that the compositor really did it, and falls back to a KWin
+    script when the Wayland activation request was refused."""
     win, g = S.gtk_win, S.glib
     if win is None or g is None:
         return False
@@ -1071,9 +1136,13 @@ def window_action(action):
         return False
     try:
         g.idle_add(lambda: (fn(), False)[1])
-        return True
     except Exception:
         return False
+    try:
+        threading.Timer(0.45, lambda: g.idle_add(lambda: _check_window_state(action))).start()
+    except Exception:
+        pass
+    return True
 
 
 def _proc_alive(pid):
@@ -1510,12 +1579,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "online": online})
         if u.path == "/api/cancel":
             return self._json(cancel_launch())
+        if u.path == "/api/window":
+            act = (body or {}).get("action") if isinstance(body, dict) else None
+            if act in ("present", "minimize"):
+                return self._json({"ok": window_action(act)})
+            return self._json({"ok": False}, 400)
         if u.path == "/api/game-menu":
             act = (body or {}).get("action") if isinstance(body, dict) else None
             if act == "quit":
                 return self._json(quit_game())
             if act == "resume":
-                if S.busy and S.busy.get("kind") == "game":
+                if S.busy:
                     S.busy.pop("menu", None)
                 window_action("minimize")
                 return self._json({"ok": True})

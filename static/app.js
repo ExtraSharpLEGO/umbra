@@ -974,6 +974,8 @@
       { label: 'Back to game', icon: '\u25B6', action: 'resume-game', sub: 'resume' },
       { label: 'Quit game', icon: '\u23FB', action: 'quit-game', danger: true, sub: 'close the game' },
     ], moon ? 'STREAM MENU' : 'GAME MENU', String((b && b.title) || 'PLAYING').toUpperCase());
+    // the modal is on screen now: make sure the compositor really put the launcher in front
+    try { fetch('/api/window', { method: 'POST', body: JSON.stringify({ action: 'present' }) }); } catch (e) {}
   }
   function closeGameMenu(resume) {
     gameMenu = false;
@@ -1152,8 +1154,8 @@
         theme = THEME_KEYS.includes(s.theme) ? s.theme : 'umbra';
         if (!themePreview) applyTheme(theme);
       }
-      updateChrome();
-      syncOverlay();
+      const covered = !!(s.busy && !modalOpen());   // a game/stream window is in front of the page
+      if (!covered) { updateChrome(); syncOverlay(); }
       const nb = !!(s.nav && s.nav.bridge);
       if (nb !== NAV_BRIDGE) NAV_BRIDGE = nb;
       if (NAV_BRIDGE && !navStarted) {
@@ -1389,6 +1391,14 @@
   (async function boot() {
     try { applyTheme(localStorage.getItem('umbra-theme') || localStorage.getItem('arcade-theme') || 'umbra'); } catch (e) {}
     await tick();
-    setInterval(tick, 300);
+    /* adaptive state poll: 300 ms while the launcher is on screen, 800 ms while a game/stream covers it
+       (the menu-open and direction events arrive on /api/nav anyway, so nobody waits on this) */
+    (async function follow() {
+      for (;;) {
+        const coveredPoll = DATA && DATA.busy && !modalOpen();
+        await new Promise(res => setTimeout(res, coveredPoll ? 800 : 300));
+        await tick();
+      }
+    })();
   })();
 })();

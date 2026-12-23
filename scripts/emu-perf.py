@@ -65,6 +65,15 @@ def load_cfg():
     return cfg
 
 
+MOONLIGHT_KEYS = [
+    ("General", "width", "1920"),
+    ("General", "height", "1080"),
+]
+
+# Moonlight's Qt settings file lives in a "Moonlight Game Streaming Project" folder.
+MOONLIGHT_CONF_PARTS = ("Moonlight Game Streaming Project", "Moonlight.conf")
+
+
 def flatpak_cfg(app_id, *parts):
     """Config path inside a flatpak app's sandbox: ~/.var/app/<id>/config/<parts>."""
     return os.path.join(HOME, ".var", "app", app_id, "config", *parts)
@@ -140,7 +149,7 @@ FLYCAST_INI = [
 # --------------------------------------------------------------------------- #
 # tiny INI patcher (keeps every other line exactly as it was)
 # --------------------------------------------------------------------------- #
-def ini_set(path, section, key, value, dry=False):
+def ini_set(path, section, key, value, dry=False, sep=" = "):
     """Set `key = value` inside [section]. Returns True when something changed."""
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
@@ -149,7 +158,7 @@ def ini_set(path, section, key, value, dry=False):
         lines = []
 
     want_head = "[%s]" % section
-    want_line = "%s = %s" % (key, value)
+    want_line = "%s%s%s" % (key, sep, value)
     out, i, n = [], 0, len(lines)
     found_section = False
     changed = False
@@ -196,13 +205,13 @@ def ini_set(path, section, key, value, dry=False):
     return changed
 
 
-def apply_ini(path, pairs, dry=False, label=None):
+def apply_ini(path, pairs, dry=False, label=None, sep=" = "):
     if not os.path.isdir(os.path.dirname(path)):
         print(f"  - {label or path}: skipped (not installed / no config dir yet)")
         return 0
     n = 0
     for section, key, value in pairs:
-        if ini_set(path, section, key, value, dry=dry):
+        if ini_set(path, section, key, value, dry=dry, sep=sep):
             n += 1
     print(f"  {'~' if dry else '✓'} {path}  ({n} change{'s' if n != 1 else ''})")
     return n
@@ -281,6 +290,10 @@ def main():
     print("Flycast")
     if emu.get("flycast"):
         total += apply_ini(flatpak_cfg(emu["flycast"], "flycast", "emu.cfg"), FLYCAST_INI, dry, "flycast")
+
+    print("Moonlight (client)")
+    ml_app = cfg.get("moonlight", {}).get("flatpak") or "com.moonlight_stream.Moonlight"
+    total += apply_ini(flatpak_cfg(ml_app, *MOONLIGHT_CONF_PARTS), MOONLIGHT_KEYS, dry, "moonlight", sep="=")
 
     print("Azahar (3DS)")
     az = emu.get("azahar")

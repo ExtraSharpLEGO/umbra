@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.1-beta — 2026-12-22
+
+### Fixed — Moonlight stream was slow / laggy
+- The Moonlight client was configured for a **2560x1440** stream (the box's display is 1440p, so Moonlight
+  asked the host to capture + encode 1440p60 HEVC at 50 Mbps). The host reported host-processing spikes
+  up to ~240 ms and only ~17 fps reached the client. `scripts/emu-perf.py` now pins the Moonlight client
+  to **1920x1080@60** (`width` / `height` in Moonlight's `Moonlight.conf`) — the launch request to the
+  host now negotiates `mode=1920x1080x60`.
+- Launcher page burns less CPU/GPU while a game or stream covers it: state polling slows to 800 ms
+  and DOM updates are skipped while the page is occluded (menu / direction events arrive instantly on
+  `/api/nav`, so nothing waits on the poll).
+
+### Fixed — "Back to stream" / in-game menu flip reliability
+- Opening the menu during a Moonlight stream now reliably puts the Umbra window in front:
+  `window_action()` verifies the compositor actually honoured the request (~0.45 s later) and falls
+  back to a **KWin script** (`busctl ... org.kde.KWin /Scripting`) that sets the launcher as the active
+  window — or minimises it again on *Back to game/stream*. The page also re-asserts `present` when the
+  menu modal opens (`POST /api/window`).
+- `POST /api/game-menu {"action":"resume"}` now clears `busy.menu` for Moonlight streams too (it only
+  did for local games, leaving a stale menu flag on the stream).
+
 ## 0.2.0-beta — 2026-12-22
 
 Controller-complete, low-latency, 1080p build. Everything below since 0.1.0-beta.
