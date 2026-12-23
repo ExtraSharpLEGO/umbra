@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Fixed / Changed — controller navigation
+- **Settings is now navigable top-to-bottom with the d-pad.** Navigation is row-based: up/down always
+  move exactly one visual row (theme grid → Streaming rows → system chips → action buttons) and
+  left/right walk a row; it no longer jumps across the page by raw distance (which skipped the
+  Streaming rows and bounced between the bottom buttons).
+- **Scrolling stays put.** Toggling a system chip, switching Moonlight or testing the host updates the
+  Settings screen in place (no rebuild, no jump to the top); theme selections update the ACTIVE badge
+  in place; any re-render (library scan, external config change) keeps scroll position and focus.
+- **Every controller's d-pad works.** Direction input now reads standard d-pad buttons (12–15), hat
+  axes (any axis pair past the sticks — where non-standard pads put the d-pad) and the left stick,
+  OR-ed together; all connected pads feed the same navigation (previously only the first pad and only
+  buttons 12–15 were read).
+- **Modals are modal for navigation.** While the power menu is open, focus stays inside it instead of
+  leaking to the controls behind it.
+- D-pad auto-repeat is slightly gentler (420 ms hold, 150 ms repeat).
+
 ## 0.1.0-beta — first public build
 
 The first public, configurable release of Umbra: a controller-first living-room frontend for

@@ -15,6 +15,7 @@
   let pendingRender = false;
   let lastNoticeId = 0;
   let hostTest = '';
+  let pendingScroll = null;      // scroll offsets kept across a re-render
   const lastFocus = { home: null, systems: null, settings: null, games: {} };
 
   /* ---------------- themes ---------------- */
@@ -57,7 +58,17 @@
     try {
       fetch('/api/theme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: theme }) });
     } catch (e) {}
-    if (view === 'settings') renderSettings();
+    if (view === 'settings') markActiveTheme();
+  }
+  // flip the ACTIVE badge on the theme grid without re-rendering the whole view
+  function markActiveTheme() {
+    $$('.theme-card').forEach(el => {
+      const on = el.dataset.theme === theme;
+      el.classList.toggle('active', on);
+      const tc = el.querySelector('.tcheck');
+      if (on && !tc) el.insertAdjacentHTML('beforeend', '<span class="tcheck">&#10003; ACTIVE</span>');
+      if (!on && tc) tc.remove();
+    });
   }
   function cycleTheme(delta) {
     let i = THEME_KEYS.indexOf(theme);
@@ -93,6 +104,11 @@
 
   /* ---------------- focus ---------------- */
   function focusables() {
+    // while a modal is up, only its items take part in navigation
+    if (typeof elModal !== 'undefined' && elModal && !elModal.classList.contains('hidden')) {
+      const m = $$('#modal-items .focusable').filter(e => e.offsetParent !== null && !e.disabled);
+      if (m.length) return m;
+    }
     return $$('.focusable').filter(e => e.offsetParent !== null && !e.disabled);
   }
   // current rotateY angle of a spinning .console (degrees, -28 = resting pose)
@@ -158,30 +174,63 @@
     if (!target) target = list.find(e => e.dataset.default) || list.find(e => e.dataset.action !== 'back') || list[0];
     setFocus(target);
   }
+  // Group focusables into visual rows (elements that share a top edge belong together).
+  // Rows make navigation predictable: up/down always move exactly one row and
+  // left/right walk a row in reading order — no jumping across the page by distance.
+  function focusRows(list) {
+    const items = [];
+    for (const el of list) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue;
+      items.push({ el, l: r.left, t: r.top, rt: r.right, cx: r.left + r.width / 2 });
+    }
+    items.sort((a, b) => (a.t - b.t) || (a.l - b.l));
+    const rows = [];
+    for (const it of items) {
+      const row = rows[rows.length - 1];
+      if (row && Math.abs(it.t - row[0].t) < 22) row.push(it);
+      else rows.push([it]);
+    }
+    for (const row of rows) row.sort((a, b) => a.l - b.l);
+    return rows;
+  }
+
   function moveFocus(dir) {
     const list = focusables();
     if (!list.length) return;
     if (!focusEl || !list.includes(focusEl)) { setFocus(list[0]); return; }
-    const cur = focusEl.getBoundingClientRect();
-    const cx = cur.left + cur.width / 2, cy = cur.top + cur.height / 2;
-    let best = null, bestScore = Infinity;
-    for (const c of list) {
-      if (c === focusEl) continue;
-      const r = c.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
-      const x = r.left + r.width / 2, y = r.top + r.height / 2;
-      const dx = x - cx, dy = y - cy;
-      let primary = 0, orth = 0;
-      if (dir === 'right' && dx > 2) { primary = dx; orth = Math.abs(dy); }
-      else if (dir === 'left' && dx < -2) { primary = -dx; orth = Math.abs(dy); }
-      else if (dir === 'down' && dy > 2) { primary = dy; orth = Math.abs(dx); }
-      else if (dir === 'up' && dy < -2) { primary = -dy; orth = Math.abs(dx); }
-      else continue;
-      // prefer same-column/row neighbours strongly
-      const score = primary + orth * 2.4 + (orth > primary * 1.6 ? 400 : 0);
-      if (score < bestScore) { bestScore = score; best = c; }
+    const rows = focusRows(list);
+    let ri = -1, ci = -1;
+    for (let i = 0; i < rows.length && ri < 0; i++) {
+      const j = rows[i].findIndex(x => x.el === focusEl);
+      if (j >= 0) { ri = i; ci = j; }
     }
-    if (best) { setFocus(best); blip(); }
+    if (ri < 0) { setFocus(list[0]); return; }
+    const row = rows[ri], cur = row[ci];
+    let next = null;
+
+    if (dir === 'left') {
+      if (row.length > 1 && ci > 0) next = row[ci - 1];
+    } else if (dir === 'right') {
+      if (row.length > 1 && ci < row.length - 1) next = row[ci + 1];
+    } else {
+      const nri = dir === 'down' ? ri + 1 : ri - 1;
+      if (nri >= 0 && nri < rows.length) {
+        const cand = rows[nri];
+        const over = cand.filter(c => c.l < cur.rt - 4 && c.rt > cur.l + 4);   // same column-ish
+        if (over.length) {
+          let best = null, bestQ = Infinity;
+          for (const c of over) {
+            const q = Math.round(Math.abs(c.cx - cur.cx) / 24);               // quantised so ties go left
+            if (q < bestQ) { bestQ = q; best = c; }
+          }
+          next = best;
+        } else {
+          next = cand[0];                                                    // nothing above/below: take the row's first
+        }
+      }
+    }
+    if (next) { setFocus(next.el); blip(); }
   }
 
   /* ---------------- render ---------------- */
@@ -558,6 +607,7 @@
         ${picks.length ? `<div class="strip-head">Top Picks</div>
         <div class="strip">${picks.map(g => cardHTML(g, 'pick')).join('')}</div>` : ''}
       </section>`;
+    scrollRestore(pendingScroll); pendingScroll = null;
     restoreFocus();
   }
 
@@ -589,6 +639,7 @@
         </div>
         ${systems.length ? `<div class="sys-grid">${cards}</div>` : `<div class="empty">No ROMs yet. Drop files into <b>~/roms/&lt;system&gt;/</b> or add them through the downloader.</div>`}
       </div>`;
+    scrollRestore(pendingScroll); pendingScroll = null;
     restoreFocus();
   }
 
@@ -604,6 +655,7 @@
         </div>
         ${s.count ? `<div class="cover-grid">${cards}</div>` : `<div class="empty">Nothing here yet.</div>`}
       </div>`;
+    scrollRestore(pendingScroll); pendingScroll = null;
     restoreFocus();
   }
 
@@ -650,6 +702,7 @@
           <button class="btn focusable" data-key="rescan" data-action="rescan">Rescan library</button>
         </div>
       </div>`;
+    scrollRestore(pendingScroll); pendingScroll = null;
     restoreFocus();
   }
 
@@ -687,9 +740,34 @@
       if (j.config) DATA.config = j.config;
       if (j.systems_all) DATA.systems_all = j.systems_all;
     } catch (e) { flashOverlay('Could not save configuration.'); }
-    await tick();
-    if (view === 'settings') renderSettings();
-    else if (view === 'config') renderConfig();
+    await tick(true);                       // pull fresh state, but keep the view exactly where it is
+    if (view === 'settings') updateSettingsDOM();
+  }
+
+  // patch the values inside the rendered Settings screen instead of rebuilding it
+  // (rebuilding resets scroll and flashes the focus ring)
+  function updateSettingsDOM() {
+    const ml = (DATA.config || {}).moonlight || {};
+    const row = document.querySelector('.cfg-row[data-key="cfg-moonlight"]');
+    if (row) {
+      const v = row.querySelector('.cfg-v');
+      if (v) { v.textContent = ml.enabled ? 'ON' : 'OFF'; v.className = 'cfg-v ' + (ml.enabled ? 'on' : 'off'); }
+      const sm = row.querySelector('small');
+      if (sm) sm.innerHTML = `${esc(ml.host || 'no host set — edit configuration')} &middot; ${esc(ml.app || '')}`;
+    }
+    const trow = document.querySelector('.cfg-row[data-key="cfg-test"]');
+    if (trow) {
+      const host = ml.host || '';
+      const test = hostTest || (DATA.host && DATA.host.online ? 'ONLINE' : (host ? 'OFFLINE' : 'NO HOST'));
+      const v = trow.querySelector('.cfg-v');
+      if (v) v.textContent = test;
+      const sm = trow.querySelector('small');
+      if (sm) sm.textContent = host || 'set a Moonlight host first';
+    }
+    (DATA.systems_all || []).forEach(x => {
+      const chip = document.querySelector('.sys-toggle[data-key="tog-' + x.key + '"]');
+      if (chip) chip.classList.toggle('on', !!x.enabled);
+    });
   }
 
   function toggleSystem(key) {
@@ -705,13 +783,13 @@
 
   async function testHost() {
     hostTest = 'TESTING…';
-    renderSettings();
+    if (view === 'settings') updateSettingsDOM();
     try {
       const r = await fetch('/api/test-host', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const j = await r.json().catch(() => ({}));
       hostTest = j.online ? 'ONLINE' : 'OFFLINE';
     } catch (e) { hostTest = 'FAILED'; }
-    if (view === 'settings') renderSettings();
+    if (view === 'settings') updateSettingsDOM();
   }
 
   function renderConfig() {
@@ -744,6 +822,7 @@
         <div class="cfg-note">The same values can be set from a shell: <code>launcher.py --set moonlight.host=192.168.1.50</code>
           or over HTTP: <code>POST /api/config</code>. See the README for the full config reference.</div>
       </div>`;
+    scrollRestore(pendingScroll); pendingScroll = null;
     restoreFocus();
   }
 
@@ -767,8 +846,27 @@
     view = 'settings'; render();
   }
 
+  /* keep the page where the user was: a re-render must not jump back to the top */
+  function scrollSnapshot() {
+    const out = [];
+    $$('#main *').forEach(e => { if (e.scrollTop || e.scrollLeft) out.push([String(e.className || ''), e.scrollTop, e.scrollLeft]); });
+    return out;
+  }
+  function scrollRestore(snap) {
+    if (!snap || !snap.length) return;
+    for (const [cls, st, sl] of snap) {
+      const name = cls.split(' ').filter(Boolean)[0];
+      if (!name) continue;
+      const e = document.querySelector('#main .' + name);
+      if (!e) continue;
+      if (st) e.scrollTop = st;
+      if (sl) e.scrollLeft = sl;
+    }
+  }
+
   function render() {
     try { if (window.Console3D) window.Console3D.detach(); } catch (e) {}
+    if (pendingScroll === null) pendingScroll = scrollSnapshot();
     focusEl = null;
     if (!DATA) return;
     themePreview = null;
@@ -960,7 +1058,7 @@
   }
 
   /* ---------------- state sync ---------------- */
-  async function tick() {
+  async function tick(skipRender) {
     try {
       const r = await fetch('/api/state', { cache: 'no-store' });
       if (!r.ok) return;
@@ -975,9 +1073,9 @@
       syncOverlay();
       if (s.rev !== lastRev) {
         lastRev = s.rev;
-        pendingRender = true;
+        if (!skipRender) pendingRender = true;
       }
-      if (pendingRender && !s.busy) { pendingRender = false; render(); }
+      if (pendingRender && !s.busy && !skipRender) { pendingRender = false; render(); }
       if (s.notice && s.notice.id !== lastNoticeId) {
         lastNoticeId = s.notice.id;
         if (!s.busy) flashOverlay(s.notice.text);
@@ -1022,8 +1120,9 @@
   });
 
   /* ---------------- input: gamepad ---------------- */
-  const gpState = { held: {}, prev: {}, connected: false, name: '' };
+  const gpState = { held: {}, prev: {}, connected: false, name: '', fresh: {} };
   const ACTIONS = { 0: 'select', 1: 'back', 2: 'x', 3: 'menu', 4: 'lb', 5: 'rb', 8: 'back', 9: 'start' };
+  const ACTION_NAMES = ['select', 'back', 'x', 'menu', 'lb', 'rb', 'start'];
 
   function gpAction(act) {
     if (DATA && DATA.busy) {
@@ -1045,57 +1144,97 @@
   function gpRepeat(dir, down) {
     const h = gpState.held[dir] || { down: false, next: 0 };
     const now = performance.now();
-    if (down && !h.down) { h.down = true; h.next = now + 430; gpAction(dir); }
+    if (down && !h.down) { h.down = true; h.next = now + 420; gpAction(dir); }
     else if (!down) { h.down = false; }
-    else if (h.down && now >= h.next) { h.next = now + 135; gpAction(dir); }
+    else if (h.down && now >= h.next) { h.next = now + 150; gpAction(dir); }
     gpState.held[dir] = h;
+  }
+
+  const padDown = (b) => !!(b && (b.pressed || b.value > 0.5));
+
+  // Directions from one pad. Controllers are all over the map here:
+  //  - standard mapping (XInput / DualShock / Switch Pro / 8BitDo): d-pad is buttons 12-15
+  //  - lots of third-party pads expose the d-pad as a hat on a pair of axes (often 6/7, 8/9, sometimes 4/5)
+  //  - left stick (axes 0/1) always works too
+  // We read all of them and OR them together so any pad, mapped or not, can drive the menus.
+  function readPadDirs(pad, out) {
+    const b = pad.buttons || [];
+    if (padDown(b[12])) out.up = true;
+    if (padDown(b[13])) out.down = true;
+    if (padDown(b[14])) out.left = true;
+    if (padDown(b[15])) out.right = true;
+    const ax = pad.axes || [];
+    // hat axes: any axis pair past the two sticks (non-standard pads park the d-pad there)
+    const startPair = (pad.mapping === 'standard') ? 6 : 2;
+    for (let i = startPair; i + 1 < ax.length; i += 2) {
+      const hx = ax[i] || 0, hy = ax[i + 1] || 0;
+      if (hx < -0.6) out.left = true; else if (hx > 0.6) out.right = true;
+      if (hy < -0.6) out.up = true; else if (hy > 0.6) out.down = true;
+    }
+    const lx = ax[0] || 0, ly = ax[1] || 0;
+    if (lx < -0.55) out.left = true; else if (lx > 0.55) out.right = true;
+    if (ly < -0.55) out.up = true; else if (ly > 0.55) out.down = true;
+    return out;
   }
 
   function pollGamepads() {
     const pads = (navigator.getGamepads ? navigator.getGamepads() : []) || [];
-    let pad = null;
-    for (const p of pads) { if (p && p.connected) { pad = p; break; } }
-    const connected = !!pad;
-    const name = pad ? (pad.id || '').split('(')[0].trim() : '';
+    const live = [];
+    for (const p of pads) if (p && p.connected) live.push(p);
+
+    const connected = live.length > 0;
+    const name = connected ? live.map(p => String(p.id || '').split('(')[0].trim()).filter(Boolean).join(' + ') || 'CONTROLLER' : '';
     if (connected !== gpState.connected || name !== gpState.name) {
-      gpState.connected = connected; gpState.name = name; gpState.fresh = connected ? true : false;
-      try { fetch('/api/pads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ count: pads.filter(p => p && p.connected).length, name }) }); } catch (e) {}
-      if (pad) {
-        try { fetch('/api/log', { method: 'POST', body: JSON.stringify({ ev: 'pad', id: pad.id, mapping: pad.mapping, buttons: pad.buttons.length, axes: pad.axes.length, index: pad.index }) }); } catch (e) {}
+      gpState.connected = connected; gpState.name = name;
+      gpState.fresh = {}; gpState.prev = {};
+      try {
+        fetch('/api/pads', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ count: live.length, name: (live[0] && live[0].id) || '' }) });
+      } catch (e) {}
+      if (live.length) {
+        try {
+          fetch('/api/log', { method: 'POST', body: JSON.stringify({
+            ev: 'pad', id: live.map(p => p.id).join(' | '), mapping: live.map(p => p.mapping).join(','),
+            buttons: live.map(p => (p.buttons || []).length).join(','), axes: live.map(p => (p.axes || []).length).join(','),
+            index: live.map(p => p.index).join(',') }) });
+        } catch (e) {}
       }
     }
-    if (!pad) { gpState.fresh = false; gpRepeat('left', false); gpRepeat('right', false); gpRepeat('up', false); gpRepeat('down', false); return; }
-    if (gpState.fresh === undefined) gpState.fresh = true;
-    if (gpState.fresh) {
-      let any = false;
-      for (let i = 0; i < pad.buttons.length; i++) { const b = pad.buttons[i]; if (b && (b.pressed || b.value > 0.5)) any = true; }
-      if (Math.abs(pad.axes[0] || 0) > 0.55 || Math.abs(pad.axes[1] || 0) > 0.55) any = true;
-      for (const btn of Object.keys(ACTIONS)) gpState.prev[btn] = !!(pad.buttons[btn] && (pad.buttons[btn].pressed || pad.buttons[btn].value > 0.5));
-      if (!any) gpState.fresh = false;
+    if (!connected) {
+      gpRepeat('left', false); gpRepeat('right', false); gpRepeat('up', false); gpRepeat('down', false);
+      gpState.prev = {};
       return;
     }
 
-    const pressed = {};
-    for (let i = 0; i < pad.buttons.length; i++) {
-      const b = pad.buttons[i];
-      if (b && (b.pressed || b.value > 0.5)) pressed[i] = true;
+    // merge every connected pad: any controller can drive the UI
+    const dirs = { up: false, down: false, left: false, right: false };
+    const acts = {};
+    for (const pad of live) {
+      const key = String(pad.index);
+      const b = pad.buttons || [];
+      let any = false;
+      for (let i = 0; i < b.length; i++) { if (padDown(b[i])) { any = true; break; } }
+      if (!any) for (const a of (pad.axes || [])) { if (Math.abs(a || 0) > 0.55) { any = true; break; } }
+      // WebKit only starts reporting a pad after its first input — swallow that press
+      // so the button used to wake the pad doesn't also activate something.
+      if (gpState.fresh[key] === undefined) gpState.fresh[key] = true;
+      if (gpState.fresh[key]) {
+        if (any) {
+          for (const [i, act] of Object.entries(ACTIONS)) gpState.prev[act] = padDown(b[i]);
+          gpState.fresh[key] = false;
+        }
+        continue;
+      }
+      for (const [i, act] of Object.entries(ACTIONS)) if (padDown(b[i])) acts[act] = true;
+      readPadDirs(pad, dirs);
     }
-    if (pressed[12]) pressed.up = true;
-    if (pressed[13]) pressed.down = true;
-    if (pressed[14]) pressed.left = true;
-    if (pressed[15]) pressed.right = true;
-    const ax = pad.axes[0] || 0, ay = pad.axes[1] || 0;
-    if (ax < -0.55) pressed.left = true;
-    if (ax > 0.55) pressed.right = true;
-    if (ay < -0.55) pressed.up = true;
-    if (ay > 0.55) pressed.down = true;
 
-    for (const dir of ['left', 'right', 'up', 'down']) gpRepeat(dir, !!pressed[dir]);
+    for (const d of ['left', 'right', 'up', 'down']) gpRepeat(d, dirs[d]);
 
-    for (const [btn, act] of Object.entries(ACTIONS)) {
-      const now = !!pressed[btn];
-      if (now && !gpState.prev[btn]) gpAction(act);
-      gpState.prev[btn] = now;
+    for (const act of ACTION_NAMES) {
+      const now = !!acts[act];
+      if (now && !gpState.prev[act]) gpAction(act);
+      gpState.prev[act] = now;
     }
   }
 
