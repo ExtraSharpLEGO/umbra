@@ -116,6 +116,14 @@ if [ ${#SET_ARGS[@]} -gt 0 ]; then
 fi
 echo "  config file: $UMBRA_HOME/config.json"
 
+# ---------------------------------------------------------------- 4b. emulator perf profile
+say "Emulator performance profile (1080p)"
+if python3 "$REPO/scripts/emu-perf.py" 2>/dev/null; then
+  ok "performance profile applied (re-run anytime: scripts/emu-perf.py)"
+else
+  warn "could not apply the performance profile — run scripts/emu-perf.py by hand"
+fi
+
 # ---------------------------------------------------------------- 5. kiosk session
 if [ "$KIOSK" = 1 ]; then
   say "Kiosk session (boots straight into Umbra)"

@@ -85,6 +85,32 @@ agent can set up or reconfigure a box over SSH.
 - **No telemetry, no accounts, no cloud** — a single Python file and static assets. The only
   optional network calls are box-art fetch and the optional Steam Web API feed.
 
+## Performance (1080p) profile
+
+Every emulator Umbra launches is driven at **1920x1080 fullscreen** with a per-emulator profile that
+keeps the internal resolution in the sweet spot for the usual living-room box (e.g. a NUC-class
+Intel i5 + Iris Plus GPU) instead of "native + shaders" or "4K everything":
+
+| Emulator | What the profile sets |
+|---|---|
+| **RetroArch** (all libretro systems) | fullscreen 1920x1080, vsync, threaded video, no shaders, non-integer scaling (fills 1080p), `mupen64plus` render size 960x720 |
+| **Dolphin / PrimeHack** (GameCube, Wii) | Vulkan backend, fullscreen 1920x1080, 2x internal resolution, vsync, fast depth calc, no MSAA, async ubershaders (no shader-compile stutter), no pause on focus loss |
+| **PCSX2** (PS2) | automatic renderer (Vulkan on Linux), 2x upscale, vsync, FXAA/CAS off, integer scaling off (fills 1080p) |
+| **PPSSPP** (PSP) | Vulkan backend, 4x PSP resolution (= 1920x1088), no frame skip, vsync |
+| **Flycast** (Dreamcast) | 1080p render resolution, fullscreen |
+| **Azahar** (3DS) | left at defaults (3DS ships disabled; its config is Qt QSettings) |
+
+Apply (or re-apply after an emulator update) with:
+
+```bash
+UMBRA_HOME=~/.local/share/umbra scripts/emu-perf.py     # add --dry-run / --show to inspect first
+```
+
+The script reads the flatpak ids from your `config.json`, only touches the emulator config files
+(`~/.var/app/<app>/config/…`), keeps a `.umbra-bak` copy of each file the first time, and is
+idempotent — `install.sh` runs it automatically. Raise `InternalResolution` (Dolphin) or
+`upscale_multiplier` (PCSX2) if your GPU has headroom; drop them if a game dips below 60 fps.
+
 ## Requirements
 
 | Thing | Notes |

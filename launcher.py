@@ -38,7 +38,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, unquote
 
-VERSION = "0.1.0-beta"
+VERSION = "0.2.0-beta"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 
@@ -854,12 +854,7 @@ def cancel_launch():
         # only allow cancelling the wake/connect phase for moonlight; game launches are short
         pass
     S.cancel.set()
-    p = S.proc
-    if p is not None:
-        try:
-            p.terminate()
-        except Exception:
-            pass
+    terminate_tree(S.proc)
     log(f"cancel requested ({b.get('kind')} {b.get('phase')})")
     return {"ok": True}
 
@@ -1081,18 +1076,81 @@ def window_action(action):
         return False
 
 
-def quit_game():
-    """Terminate the running emulator (or Moonlight) — its whole process group, sandbox included."""
-    p = S.proc
-    log("game menu: quit requested")
-    if p is not None:
-        try:
-            os.killpg(p.pid, signal.SIGTERM)
-        except Exception:
+def _proc_alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except Exception:
+        return False
+
+
+def _descendants(pid):
+    """Every descendant pid of `pid` (walking /proc/*/stat), so a flatpak/bwrap wrapper's
+    inner emulator process is found too."""
+    kids = {}
+    try:
+        for entry in os.listdir("/proc"):
+            if not entry.isdigit():
+                continue
             try:
-                p.terminate()
+                with open("/proc/%s/stat" % entry) as f:
+                    stat = f.read()
+                after = stat[stat.rfind(")") + 2:].split()   # fields after the comm
+                ppid = int(after[1])
+            except Exception:
+                continue
+            kids.setdefault(ppid, []).append(int(entry))
+    except Exception:
+        return []
+    out, stack = [], [pid]
+    while stack:
+        cur = stack.pop()
+        for k in kids.get(cur, []):
+            out.append(k)
+            stack.append(k)
+    return out
+
+
+def _reap_tree(pids, grace=2.5):
+    """Wait for the tree to exit after SIGTERM, then SIGKILL whatever is left."""
+    deadline = time.time() + grace
+    while time.time() < deadline:
+        if not any(_proc_alive(q) for q in pids):
+            return
+        time.sleep(0.1)
+    for q in pids:
+        if _proc_alive(q):
+            try:
+                os.kill(q, signal.SIGKILL)
             except Exception:
                 pass
+
+
+def terminate_tree(p):
+    """SIGTERM the process group *and* every descendant, then SIGKILL stragglers.
+
+    flatpak run spawns the real emulator through bwrap; when the wrapper dies the inner
+    process can survive a plain group signal (PrimeHack/Dolphin does), so walk the tree."""
+    if p is None:
+        return
+    pids = _descendants(p.pid) + [p.pid]
+    try:
+        os.killpg(p.pid, signal.SIGTERM)
+    except Exception:
+        pass
+    for q in reversed(pids):
+        try:
+            os.kill(q, signal.SIGTERM)
+        except Exception:
+            pass
+    threading.Thread(target=_reap_tree, args=(pids,), daemon=True).start()
+
+
+def quit_game():
+    """Terminate the running emulator (or Moonlight) — its process group and every child."""
+    p = S.proc
+    log("game menu: quit requested")
+    terminate_tree(p)
     return {"ok": True}
 
 

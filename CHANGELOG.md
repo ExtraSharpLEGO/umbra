@@ -1,6 +1,61 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-beta — 2026-12-22
+
+Controller-complete, low-latency, 1080p build. Everything below since 0.1.0-beta.
+
+### Added — 1080p performance profile (`scripts/emu-perf.py`)
+- Per-emulator config profile so every system boots at **1920x1080 fullscreen** with sensible
+  internal resolutions for modest hardware: RetroArch (fullscreen 1080p, vsync, threaded video, no
+  shaders, non-integer scaling, N64 960x720), Dolphin + PrimeHack (Vulkan, 2x IR, vsync, fast depth
+  calc, async ubershaders, no pause on focus loss), PCSX2 (auto/Vulkan renderer, 2x upscale, vsync),
+  PPSSPP (Vulkan, 4x PSP resolution), Flycast (1080p render resolution, fullscreen).
+- `scripts/install.sh` applies it automatically; re-run `scripts/emu-perf.py` anytime (`--dry-run`,
+  `--show`); it backs up each emulator config to `*.umbra-bak` first and is idempotent.
+
+### Fixed — quitting an emulator left it running
+- `Quit game` / `Stop streaming` now terminates the **whole process tree** (the process group *and*
+  every descendant, with a SIGTERM → SIGKILL sweep). `flatpak run` starts the real emulator through
+  `bwrap`; a plain group signal killed the wrapper and left the emulator (PrimeHack/Dolphin) alive.
+
+### Added — in-game menu (Home + Start)
+- **Press Home (Guide / PS) + Start** while a game is running — or while a Moonlight stream is
+  active — to bring the launcher back with a two-item menu: *Back to game* (default) / *Quit game*,
+  or *Back to stream* / *Stop streaming* for Moonlight.
+- Works on **Xbox, PlayStation, Switch Pro and 8BitDo controllers**: the launcher watches the kernel
+  input devices for `BTN_MODE` / `KEY_HOME` / `KEY_HOMEPAGE` (Home) and `BTN_START` (Start), so no
+  per-emulator hotkey configuration is needed. The two presses just have to land within 0.8 s of each
+  other, in either order.
+- Config key `input.game_menu` (default `true`) switches it off. New endpoint `POST /api/game-menu`
+  `{action: quit|resume|open}` for scripting; `busy.menu` / `busy.menu_seq` appear in `/api/state`
+  while the menu is open.
+
+### Added — d-pad navigation that works on every controller
+- D-pad directions are read from the kernel input devices (evdev) — hat axes (`ABS_HAT0X/Y`, how
+  8BitDo Ultimate 2 / Switch Pro / many pads report their d-pad) *and* `BTN_DPAD_*` buttons — plus
+  the left stick, and pushed to the page over a long-poll (`GET /api/nav?since=<seq>`) with
+  420 ms / 150 ms auto-repeat. WebKitGTK never reports hat-axis d-pads through the Gamepad API, so
+  the 8BitDo d-pad did nothing before.
+- Directions are ignored while a game/stream covers the launcher, and live again inside the in-game
+  menu. `/api/state` reports `nav: {seq, bridge}`.
+
+### Changed — heavier reliability + less input lag
+- The evdev watcher no longer sleeps 0.4 s per loop (device rescan moved to a 1.5 s timer, `select()`
+  wakes on the event): hat press → navigation state measured 2–4 ms (was up to ~400 ms). Auto-repeat
+  tick 50 → 20 ms; the page polls state every 300 ms instead of 900 ms; Home + Start pushes a `menu`
+  event over `/api/nav` so the in-game menu opens immediately.
+- **Power menu = hold Home 2 s** (Start and Y no longer open it — Start is half of the in-game-menu
+  combo and opened the power menu by accident). Ignored during games/streams; Settings → Controller
+  and the footer hint show both shortcuts.
+- **Settings → Controller** shows the connected pad and its own shortcuts (8BitDo/Xbox: Guide + Start,
+  PlayStation: PS + Options, Switch Pro: HOME + Plus).
+
+### Fixed — settings navigation with a controller
+- Row-based focus navigation: up/down always move exactly one visual row (theme grid → Streaming →
+  system chips → buttons), left/right walk a row — no more long-distance jumps that skipped rows.
+- Toggling a system chip, Moonlight or Test connection updates Settings in place (no rebuild, no
+  scroll jump); theme selection updates the ACTIVE badge in place; rebuilds keep scroll + focus.
+- Modals scope focus to their own items; d-pad auto-repeat is gentler (420/150 ms).
 
 ### Added — in-game menu (Home + Start)
 - **Press Home (Guide / PS) + Start** while a game is running — or while a Moonlight stream is

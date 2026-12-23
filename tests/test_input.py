@@ -4,6 +4,7 @@ import os
 import struct
 import subprocess
 import sys
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -266,6 +267,33 @@ class QuitGame(unittest.TestCase):
     def test_noop_without_a_game(self):
         L.S.proc = None
         self.assertTrue(L.quit_game()["ok"])
+
+    def test_kills_descendant_processes_too(self):
+        # a wrapper whose child keeps running (flatpak run -> bwrap -> emulator)
+        code = ("import subprocess, sys, time\n"
+                "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+                "time.sleep(30)\n")
+        p = subprocess.Popen([sys.executable, "-c", code], start_new_session=True)
+        time.sleep(0.6)
+        kids = L._descendants(p.pid)
+        self.assertTrue(kids, "expected a child process")
+        L.S.proc = p
+        try:
+            L.quit_game()
+            deadline_time = 0.0
+            while deadline_time < 3.0 and any(L._proc_alive(k) for k in kids):
+                time.sleep(0.1)
+                deadline_time += 0.1
+            self.assertFalse(any(L._proc_alive(k) for k in kids))
+        finally:
+            for k in kids:
+                try:
+                    os.kill(k, 9)
+                except Exception:
+                    pass
+            if p.poll() is None:
+                p.kill()
+            L.S.proc = None
 
 
 class InputDevices(unittest.TestCase):
