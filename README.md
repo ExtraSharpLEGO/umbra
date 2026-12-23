@@ -98,8 +98,11 @@ Intel i5 + Iris Plus GPU) instead of "native + shaders" or "4K everything":
 | **PCSX2** (PS2) | automatic renderer (Vulkan on Linux), 2x upscale, vsync, FXAA/CAS off, integer scaling off (fills 1080p) |
 | **PPSSPP** (PSP) | Vulkan backend, 4x PSP resolution (= 1920x1088), no frame skip, vsync |
 | **Flycast** (Dreamcast) | 1080p render resolution, fullscreen |
-| **Moonlight** (streaming client) | stream resolution pinned to 1920x1080@60 (was 2560x1440, which made the host capture/encode 1440p and drove host latency up) |
 | **Azahar** (3DS) | left at defaults (3DS ships disabled; its config is Qt QSettings) |
+
+Moonlight's stream resolution is deliberately **not** touched by the profile — it should match your host
+desktop's resolution (choose it in Moonlight's own Settings → Video). The launcher keeps its page idle
+while a game or stream covers it, so the stream gets the whole GPU.
 
 Apply (or re-apply after an emulator update) with:
 

@@ -38,7 +38,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, unquote
 
-VERSION = "0.2.1-beta"
+VERSION = "0.2.2-beta"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 
@@ -1204,11 +1204,17 @@ def terminate_tree(p):
         return
     pids = _descendants(p.pid) + [p.pid]
     try:
+        pgid = os.getpgid(p.pid)
+    except Exception:
+        pgid = None
+    try:
         os.killpg(p.pid, signal.SIGTERM)
     except Exception:
         pass
     for q in reversed(pids):
         try:
+            if pgid is not None and os.getpgid(q) == pgid:
+                continue          # already got the process-group signal — don't double-signal
             os.kill(q, signal.SIGTERM)
         except Exception:
             pass

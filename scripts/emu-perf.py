@@ -13,6 +13,9 @@ What it does (idempotent — safe to run again after an emulator updates):
   Flycast        1080p render resolution, fullscreen
   Azahar         left at defaults (3DS is off by default; the config is Qt QSettings)
 
+Moonlight's stream resolution is intentionally NOT touched: it should stay at the host desktop's
+resolution (set it in Moonlight's own Settings → Video).
+
 Usage:
     scripts/emu-perf.py            # apply
     scripts/emu-perf.py --show     # print the values that would be written
@@ -63,15 +66,6 @@ def load_cfg():
         else:
             cfg[k] = v
     return cfg
-
-
-MOONLIGHT_KEYS = [
-    ("General", "width", "1920"),
-    ("General", "height", "1080"),
-]
-
-# Moonlight's Qt settings file lives in a "Moonlight Game Streaming Project" folder.
-MOONLIGHT_CONF_PARTS = ("Moonlight Game Streaming Project", "Moonlight.conf")
 
 
 def flatpak_cfg(app_id, *parts):
@@ -290,10 +284,6 @@ def main():
     print("Flycast")
     if emu.get("flycast"):
         total += apply_ini(flatpak_cfg(emu["flycast"], "flycast", "emu.cfg"), FLYCAST_INI, dry, "flycast")
-
-    print("Moonlight (client)")
-    ml_app = cfg.get("moonlight", {}).get("flatpak") or "com.moonlight_stream.Moonlight"
-    total += apply_ini(flatpak_cfg(ml_app, *MOONLIGHT_CONF_PARTS), MOONLIGHT_KEYS, dry, "moonlight", sep="=")
 
     print("Azahar (3DS)")
     az = emu.get("azahar")

@@ -1,16 +1,30 @@
 # Changelog
 
+## 0.2.2-beta — 2026-12-22
+
+### Corrected — Moonlight stream resolution
+- 0.2.1 pinned the Moonlight client to 1920x1080 on the theory that the box's display was 1080p. It
+  isn't: the box drives a 4K TV at **2560x1440** (KWin custom mode) and the host PC's monitor is
+  **1440p**, so a 2560x1440 stream is 1:1 through the whole chain. The override is removed
+  (`scripts/emu-perf.py` no longer touches Moonlight) and the client is back on 2560x1440@60.
+- An A/B run with the same synthetic d-pad motion in the host UI (~16 fps of actual screen change)
+  gave the same stream stats at 1080p and 1440p: host-processing max ~233 ms (a per-session startup
+  spike), min/avg 3.4–4.9 / 4.8–6.4 ms, 0 % dropped, 1 ms network, decode 0.4 ms, render 2.2 ms — so
+  resolution was not the lag source.
+- The lag most likely came from the launcher page itself: since 0.2.0 it polled `/api/state` every
+  300 ms and re-wrote the DOM (full-screen blurred UI) even while a game/stream window covered it —
+  i.e. a 1440p repaint every 300 ms competing with the stream on the iGPU. Since 0.2.1 the page skips
+  DOM updates and polls at 800 ms while covered (menu/direction events still arrive via `/api/nav`).
+- `terminate_tree()` no longer sends a second SIGTERM to processes that already got the group signal
+  (Moonlight treated the double signal as "exit immediately" and skipped its stats block on quit).
+
 ## 0.2.1-beta — 2026-12-22
 
-### Fixed — Moonlight stream was slow / laggy
-- The Moonlight client was configured for a **2560x1440** stream (the box's display is 1440p, so Moonlight
-  asked the host to capture + encode 1440p60 HEVC at 50 Mbps). The host reported host-processing spikes
-  up to ~240 ms and only ~17 fps reached the client. `scripts/emu-perf.py` now pins the Moonlight client
-  to **1920x1080@60** (`width` / `height` in Moonlight's `Moonlight.conf`) — the launch request to the
-  host now negotiates `mode=1920x1080x60`.
-- Launcher page burns less CPU/GPU while a game or stream covers it: state polling slows to 800 ms
-  and DOM updates are skipped while the page is occluded (menu / direction events arrive instantly on
-  `/api/nav`, so nothing waits on the poll).
+### Fixed — launcher page burning GPU behind a stream
+- The launcher page polls `/api/state` every 300 ms and re-wrote the DOM (full-screen blurred UI) even
+  while a game or stream window covered it. It now skips DOM updates and polls at 800 ms while the
+  page is covered (menu / direction events arrive instantly on `/api/nav`, so nothing waits on the
+  poll). *(0.2.1 also pinned Moonlight to 1080p — that was wrong, see 0.2.2.)*
 
 ### Fixed — "Back to stream" / in-game menu flip reliability
 - Opening the menu during a Moonlight stream now reliably puts the Umbra window in front:
