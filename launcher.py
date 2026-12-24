@@ -38,7 +38,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, unquote
 
-VERSION = "0.2.3-beta"
+VERSION = "0.2.4-beta"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 
@@ -110,6 +110,9 @@ DEFAULT_CONFIG = {
     },
     "covers": {"fetch": True},           # auto-fetch box art from libretro-thumbnails
     "input": {"game_menu": True},         # controller Home+Start opens the in-game menu (emulators and Moonlight)
+    "display": {
+        "mode": "1920x1080@60",         # kiosk: force the output to this KWin mode ("" = don't touch the desktop)
+    },
 }
 
 CFG = {}
@@ -1477,11 +1480,90 @@ def _display_info():
     try:
         env = dict(os.environ)
         out = subprocess.run(["kscreen-doctor", "-o"], capture_output=True, text=True, timeout=4, env=env).stdout
+        out = _strip_ansi(out)
         m = re.search(r"Geometry:\s*[\d,]+ (\d+)x(\d+)", out)
         if m:
             return f"{m.group(1)}x{m.group(2)}"
     except Exception:
         pass
+    return ""
+
+
+def _kscreen_env():
+    """Environment for kscreen-doctor — the kiosk session has no systemd user session env."""
+    env = dict(os.environ)
+    try:
+        env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+        env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{os.getuid()}/bus")
+    except Exception:
+        pass
+    return env
+
+
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def _strip_ansi(s):
+    """kscreen-doctor always colours its output (even into a pipe) — parsing needs it plain."""
+    return _ANSI_RE.sub("", s or "")
+
+
+def _kscreen_outputs():
+    """[(name, ready, current_mode, [modes])] from `kscreen-doctor -o` (empty when unavailable)."""
+    if not shutil.which("kscreen-doctor"):
+        return []
+    try:
+        out = subprocess.run(["kscreen-doctor", "-o"], capture_output=True, text=True,
+                             timeout=4, env=_kscreen_env()).stdout
+    except Exception:
+        return []
+    out = _strip_ansi(out)
+    outs = []
+    for blk in re.split(r"^Output:\s+", out, flags=re.M)[1:]:
+        head = blk.splitlines()[0].split()
+        name = head[1] if len(head) > 1 else ""
+        if not name:
+            continue
+        ready = ("enabled" in blk) and ("connected" in blk)
+        m = re.search(r"Modes:\s*(.*)", blk)
+        modes = []
+        cur = ""
+        if m:
+            for tok in m.group(1).split():
+                mode = tok.split(":", 1)[-1]
+                if mode.endswith("*"):
+                    cur = mode[:-1]
+                    mode = cur
+                modes.append(mode)
+        outs.append((name, ready, cur, modes))
+    return outs
+
+
+def apply_display_mode(mode=None):
+    """Force the kiosk output to `display.mode` (e.g. 1920x1080@60) when it is on another mode.
+
+    The living-room TVs showed a tear band at 2560x1440 that vanished at 1920x1080, so the kiosk
+    pins its own output mode instead of trusting whatever KWin remembered. No-op when the mode is
+    already active, when it is not offered by the display, or when kscreen-doctor is missing
+    (then the desktop's own mode is left alone). Returns the mode string that was set, or "".
+    """
+    mode = (cget("display.mode", "") if mode is None else mode) or ""
+    mode = str(mode).strip()
+    if not mode:
+        return ""
+    for name, ready, cur, modes in _kscreen_outputs():
+        if not ready:
+            continue
+        pick = next((m for m in modes if m == mode or m.startswith(mode)), "")
+        if not pick or cur == pick:
+            continue
+        try:
+            subprocess.run(["kscreen-doctor", f"output.{name}.mode.{pick}"],
+                           capture_output=True, text=True, timeout=6, env=_kscreen_env())
+            log(f"display: {name} mode {cur or '?'} -> {pick}")
+            return pick
+        except Exception as e:
+            log(f"display: kscreen-doctor failed: {e}")
     return ""
 
 
@@ -1898,6 +1980,11 @@ def main():
         log(f"config written: {CONFIG_PATH}")
     load_recent()
     load_prefs()
+    # kiosk: pin the output mode configured in display.mode (see apply_display_mode)
+    try:
+        apply_display_mode()
+    except Exception as e:
+        log(f"display: {e}")
     collect_sysinfo()
     build_library()
     log(f"start umbra {VERSION} (web_only={web_only}) rev={S.rev} config={CONFIG_PATH}")

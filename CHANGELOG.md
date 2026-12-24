@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.2.4-beta — 2026-12-24
+
+### Fixed — screen tearing (tear band at the bottom under motion)
+- The kiosk drove the 4K TV at a custom **2560x1440@60** CVT mode; that is where the tear band
+  showed up. At **1920x1080@60** it is gone (same stream, same emulator, same session — only the
+  output mode changed, confirmed on the TV). New config key **`display.mode`** (default
+  `1920x1080@60`): on start the launcher reads the outputs with `kscreen-doctor -o` and switches
+  any connected output that is on another mode to the configured one (`display: HDMI-A-1 mode
+  … -> 1920x1080@60.00` in the launcher log). Set it to `""` to leave the desktop's own mode alone.
+- What did **not** fix it (each tested live, tear persisted): KWin `AllowTearing=false`,
+  Moonlight vsync + frame pacing, and `KWIN_DRM_NO_DIRECT_SCANOUT=1`. All three are kept anyway —
+  they are the right settings, and they make the tear harder to hit — but the display mode is the
+  actual fix.
+
+### Added — seamless launches: no more startup window flash
+- New `scripts/kwin-tweaks.py` (idempotent, `.umbra-bak` backups). It writes two KWin settings:
+  - `~/.config/kwinrc` → `[Compositing] AllowTearing=false` (no async flips for fullscreen apps,
+    KWin 6 ships the opposite as its default);
+  - `~/.config/kwinrulesrc` → one window rule that forces Moonlight and the emulator flatpaks
+    (matched by Wayland app_id: `moonlight|dolphin|primehack|pcsx2|ppsspp|flycast|azahar|retroarch`)
+    **fullscreen with decorations off from their very first frame**. Launching a game used to
+    flash a small window with a title bar over the launcher (Dolphin ~40 % of the screen,
+    Moonlight's "Starting Steam Big Picture…" ~60 %) before the app went fullscreen; now the
+    first frame already fills the display. Verified with screenshot bursts of Moonlight and
+    Dolphin launches.
+  - a running KWin is told to reload via `busctl --user call org.kde.KWin /KWin org.kde.KWin reconfigure`.
+- `install.sh --kiosk` runs it automatically; `umbra-session.sh` also exports
+  `KWIN_DRM_NO_DIRECT_SCANOUT=1` so KWin composites fullscreen apps itself.
+
+### Fixed — emulators couldn't read the ROM folder
+- `install.sh --emulators` now grants every emulator flatpak read-only access to `rom_root`
+  (`flatpak override --user --filesystem=<rom_root>:ro`). Without it Dolphin opened with *"The
+  specified file … does not exist"* over the still-visible launcher and exited after ~29 s.
+
+### Also
+- `scripts/emu-perf.py` sets Moonlight's **`vsync=true`** and **`framepacing=true`** as well
+  (its stream resolution and bitrate are still left alone), so a fresh install gets the same
+  client video settings.
+- CI compiles `scripts/emu-perf.py` and `scripts/kwin-tweaks.py` in the syntax-check step.
+
 ## 0.2.3-beta — 2026-12-22
 
 ### Fixed — power menu "Shut down" / "Restart" did nothing

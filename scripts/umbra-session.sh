@@ -8,4 +8,6 @@ if [ -f "$UMBRA_HOME/desktop.flag" ]; then
   rm -f "$UMBRA_HOME/desktop.flag"
   exec /usr/libexec/plasma-dbus-run-session-if-needed /usr/bin/startplasma-wayland
 fi
+# Keep fullscreen apps off KWin's direct-scanout path (the compositor presents every frame).
+export KWIN_DRM_NO_DIRECT_SCANOUT="${KWIN_DRM_NO_DIRECT_SCANOUT:-1}"
 exec /usr/bin/kwin_wayland --no-lockscreen --xwayland --exit-with-session "$UMBRA_REPO/scripts/umbra-kiosk.sh"

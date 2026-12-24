@@ -45,5 +45,8 @@
   },
   "input": {
     "game_menu": true
+  },
+  "display": {
+    "mode": "1920x1080@60"
   }
 }

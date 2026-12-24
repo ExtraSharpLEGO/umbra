@@ -124,6 +124,25 @@ else
   warn "could not apply the performance profile — run scripts/emu-perf.py by hand"
 fi
 
+# ---------------------------------------------------------------- 4c. emulator file access
+if [ "$EMULATORS" = 1 ] && command -v flatpak >/dev/null; then
+  say "Emulator file access (ROM folder, read-only)"
+  ROM_DIR="${ROMS:-}"
+  if [ -z "$ROM_DIR" ] && [ -f "$UMBRA_HOME/config.json" ]; then
+    ROM_DIR="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("rom_root") or "")' "$UMBRA_HOME/config.json" 2>/dev/null || true)"
+  fi
+  if [ -n "$ROM_DIR" ]; then
+    ROM_DIR="$(eval echo "$ROM_DIR")"          # expand a leading ~
+    for app in org.libretro.RetroArch org.DolphinEmu.dolphin-emu net.pcsx2.PCSX2 \
+               org.ppsspp.PPSSPP org.flycast.Flycast org.azahar_emu.Azahar io.github.shiiion.primehack; do
+      flatpak override --user --filesystem="$ROM_DIR:ro" "$app" >/dev/null 2>&1 || true
+    done
+    ok "read-only ROM access granted to the emulator flatpaks ($ROM_DIR)"
+  else
+    warn "rom_root is empty — pass --roms <dir>, or add it later: flatpak override --user --filesystem=<dir>:ro <app>"
+  fi
+fi
+
 # ---------------------------------------------------------------- 5. kiosk session
 if [ "$KIOSK" = 1 ]; then
   say "Kiosk session (boots straight into Umbra)"
@@ -141,6 +160,14 @@ $USER_NAME ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl 
 EOF
   $SUDO chmod 440 /etc/sudoers.d/umbra
   ok "wayland session umbra.desktop + sudoers installed"
+  # KWin: no async flips for fullscreen apps (tear band) + one rule so Moonlight and the
+  # emulators open fullscreen and decoration-less from their first frame (no window flash)
+  say "KWin tweaks (AllowTearing=false, seamless fullscreen launches)"
+  if python3 "$REPO/scripts/kwin-tweaks.py"; then
+    ok "kwinrc + kwinrulesrc updated"
+  else
+    warn "could not write the KWin tweaks — run scripts/kwin-tweaks.py by hand"
+  fi
   if [ -f /etc/plasmalogin.conf ]; then
     $SUDO sed -i "s/^Session=.*/Session=umbra.desktop/" /etc/plasmalogin.conf || true
     ok "plasmalogin autologin → umbra.desktop"

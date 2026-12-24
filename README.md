@@ -99,6 +99,7 @@ Intel i5 + Iris Plus GPU) instead of "native + shaders" or "4K everything":
 | **PPSSPP** (PSP) | Vulkan backend, 4x PSP resolution (= 1920x1088), no frame skip, vsync |
 | **Flycast** (Dreamcast) | 1080p render resolution, fullscreen |
 | **Azahar** (3DS) | left at defaults (3DS ships disabled; its config is Qt QSettings) |
+| **Moonlight** | vsync + frame pacing on (smooth motion, no tearing); stream resolution and bitrate left alone |
 
 Moonlight's stream resolution is deliberately **not** touched by the profile — it should match your host
 desktop's resolution (choose it in Moonlight's own Settings → Video). The launcher keeps its page idle
@@ -158,7 +159,14 @@ python3 launcher.py
 points the display manager's autologin at it and adds a sudoers entry so the in-app
 power buttons work without a password prompt. `--emulators` installs the flatpaks
 (RetroArch, Dolphin, PCSX2, PPSSPP, Flycast, Azahar, PrimeHack) and the flatpak overrides
-they need (`home:ro` for PCSX2, wayland socket for Dolphin).
+they need (`home:ro` for PCSX2, wayland socket for Dolphin, read-only access to `rom_root`
+for every emulator — without that Dolphin answers *"The specified file … does not exist"*).
+
+`--kiosk` also applies the KWin tweaks (`scripts/kwin-tweaks.py`): `AllowTearing=false` and one
+window rule that opens Moonlight and the emulators fullscreen, decoration-less, from their
+first frame — so a launch goes launcher → game with no window flash. `umbra-session.sh` exports
+`KWIN_DRM_NO_DIRECT_SCANOUT=1` as well, so KWin composites fullscreen apps itself. Re-run the
+tweaks by hand anytime with `python3 scripts/kwin-tweaks.py`.
 
 > **Exit to desktop**: the power menu has an *Exit to desktop* entry (kiosk installs) that
 > writes `$UMBRA_HOME/desktop.flag` and exits; `umbra-session.sh` then starts Plasma once
@@ -202,7 +210,8 @@ override with `UMBRA_HOME=`). It is created on first run from
   },
   "systems": { "ps2": true, "wii": true, "3ds": false },
   "power": { "shutdown": "systemctl poweroff", "reboot": "systemctl reboot", "allow_desktop": true },
-  "covers": { "fetch": true }
+  "covers": { "fetch": true },
+  "display": { "mode": "1920x1080@60" }
 }
 ```
 
@@ -223,6 +232,7 @@ override with `UMBRA_HOME=`). It is created on first run from
 | `power.*` | Commands the power buttons run (`shutdown`, `reboot`); `allow_desktop` shows *Exit to desktop*. |
 | `covers.fetch` | `false` = never fetch box art from the network. |
 | `input.game_menu` | `false` = disable the **Home + Start** in-game menu. |
+| `display.mode` | Kiosk: the KWin output mode Umbra pins for the TV on start (default `1920x1080@60`; `""` leaves the desktop's mode alone). Some 4K TVs tear on a 2560x1440 mode and are clean at 1080p — that is why the default is 1080p. |
 
 ### Systems and their emulators
 

@@ -146,5 +146,6 @@ static/app.js        UI (views, focus nav, gamepad, settings, config editor)
 static/themes.css    21 themes        static/style.css + motion.css  layout + motion
 static/brand/        logos (wordmark white/purple + app icon)      static/fonts/  bundled fonts
 scripts/install.sh   installer        scripts/umbra-session.sh|umbra-kiosk.sh  kiosk session
+scripts/kwin-tweaks.py  KWin tweaks (AllowTearing=false + one fullscreen window rule)  scripts/emu-perf.py  1080p emulator + Moonlight profile
 extras/              retroarch.cfg template + wayland session .desktop
 ```

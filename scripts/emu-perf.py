@@ -12,6 +12,8 @@ What it does (idempotent — safe to run again after an emulator updates):
   PPSSPP         Vulkan backend, 4x PSP resolution (= 1920x1088), no frame skip, vsync
   Flycast        1080p render resolution, fullscreen
   Azahar         left at defaults (3DS is off by default; the config is Qt QSettings)
+  Moonlight      vsync + frame pacing on (readability of motion / no tearing); its stream
+                 resolution and bitrate are left alone
 
 Moonlight's stream resolution is intentionally NOT touched: it should stay at the host desktop's
 resolution (set it in Moonlight's own Settings → Video).
@@ -51,6 +53,7 @@ DEFAULTS = {
         "flycast": "org.flycast.Flycast",
         "azahar": "org.azahar_emu.Azahar",
     },
+    "moonlight": {"flatpak": "com.moonlight_stream.Moonlight"},
 }
 
 
@@ -137,6 +140,12 @@ FLYCAST_INI = [
     ("window", "fullscreen", "yes"),
     ("window", "width", "1920"),
     ("window", "height", "1080"),
+]
+
+# Moonlight (QSettings INI — key=value without spaces)
+MOONLIGHT_KEYS = [
+    ("General", "vsync", "true"),
+    ("General", "framepacing", "true"),
 ]
 
 
@@ -289,6 +298,15 @@ def main():
     az = emu.get("azahar")
     if az:
         print("  - Azahar uses Qt QSettings (qt-config.ini); 3DS is off by default — left at defaults.")
+
+    print("Moonlight")
+    ml_app = (cfg.get("moonlight") or {}).get("flatpak")
+    if ml_app:
+        ml_conf = flatpak_cfg(ml_app, "Moonlight Game Streaming Project", "Moonlight.conf")
+        if os.path.exists(ml_conf):
+            total += apply_ini(ml_conf, MOONLIGHT_KEYS, dry, "moonlight", sep="=")
+        else:
+            print("  - moonlight: skipped (not installed / no config yet)")
     print()
     print(("dry run — " if args.dry_run else "applied — ") + f"{total} setting(s) "
           + ("would change" if args.dry_run else "written") + " (restart the launcher to pick them up)")

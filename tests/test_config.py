@@ -90,6 +90,14 @@ class ConfigLayer(unittest.TestCase):
         L.set_config_path("rom_root", "~/games")
         self.assertEqual(L.rom_root(), os.path.join(os.path.expanduser("~"), "games"))
 
+    def test_display_mode_default_and_noop(self):
+        L = self.L
+        self.assertEqual(L.cget("display.mode"), "1920x1080@60")
+        # no kscreen-doctor on a CI box (or an unsupported mode) -> silent no-op
+        self.assertEqual(L.apply_display_mode(""), "")
+        L.set_config_path("display.mode", "")
+        self.assertEqual(L.apply_display_mode(), "")
+
 
 if __name__ == "__main__":
     unittest.main()
