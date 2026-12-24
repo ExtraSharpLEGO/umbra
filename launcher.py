@@ -38,7 +38,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, unquote
 
-VERSION = "0.2.4-beta"
+VERSION = "0.2.5-beta"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 
@@ -71,6 +71,7 @@ THEME_KEYS = ("umbra", "carbon", "crt", "synthwave", "switch", "wii", "xmb", "bl
 # configuration (config.json — every installation is different)
 # --------------------------------------------------------------------------- #
 DEFAULT_CONFIG = {
+    "mode": "hybrid",               # "hybrid" = emulation + Moonlight streaming, "emulation" = emulation only
     "room_name": "Living Room",
     "port": 8720,
     "rom_root": "~/roms",
@@ -193,6 +194,8 @@ def set_config_path(path, value):
     parts = [p for p in path.split(".") if p]
     if not parts:
         return False
+    if [p.lower() for p in parts] == ["mode"]:
+        value = normalize_mode(value)
     node = CFG
     for part in parts[:-1]:
         if not isinstance(node.get(part), dict):
@@ -211,6 +214,27 @@ def set_config_path(path, value):
 def system_enabled(key):
     v = (CFG.get("systems") or {}).get(key, True)
     return bool(v)
+
+
+MODE_HYBRID = "hybrid"
+MODE_EMULATION = "emulation"
+
+
+def normalize_mode(value):
+    """'hybrid' (emulation + Moonlight streaming) or 'emulation' (emulation only)."""
+    v = str(value or "").strip().lower().replace("_", "-").replace(" ", "-")
+    if v in ("emulation", "emulation-only", "emulationonly", "emu", "false", "off", "0"):
+        return MODE_EMULATION
+    return MODE_HYBRID
+
+
+def ui_mode():
+    """Which interface the launcher presents: 'hybrid' (PC streaming + emulation) or 'emulation'."""
+    return normalize_mode(CFG.get("mode", MODE_HYBRID))
+
+
+def hybrid_mode():
+    return ui_mode() == MODE_HYBRID
 
 
 def rom_root():
@@ -720,6 +744,7 @@ def build_library():
         h += hashlib.md5(open(META_PATH, "rb").read()).hexdigest()[:6]
     except Exception:
         pass
+    h += hashlib.md5(ui_mode().encode()).hexdigest()[:4]   # a mode switch (hybrid <-> emulation) must re-render
     S.rev = h
 
 
@@ -1346,6 +1371,10 @@ def _run_game(syskey, rom):
 
 def _run_moonlight():
     try:
+        if not hybrid_mode():
+            notice("Emulation-only mode — enable Hybrid mode in Settings to stream from your PC.")
+            log("moonlight: blocked (emulation-only mode)")
+            return
         if not cget("moonlight.enabled") or not (cget("moonlight.host") or "").strip():
             notice("Moonlight is not configured — add your streaming host in Settings.")
             log("moonlight: no host configured")
@@ -1401,6 +1430,8 @@ def start_launch(payload):
             return {"error": "Something is already running."}
         S.cancel.clear()
         if kind == "moonlight":
+            if not hybrid_mode():
+                return {"error": "Emulation-only mode — turn Hybrid mode on in Settings to stream from your PC."}
             _set_busy(kind="moonlight", phase="connecting", title="PLAY ON PC",
                       sub="Contacting the desktop…", started=time.time())
             threading.Thread(target=_run_moonlight, daemon=True).start()
@@ -1855,7 +1886,8 @@ def state_payload():
         "rev": S.rev,
         "clock": time.strftime("%H:%M"),
         "kiosk": True,
-        "host": {"online": host_online() if (cget("moonlight.enabled") and cget("moonlight.host")) else False,
+        "mode": ui_mode(),
+        "host": {"online": host_online() if (hybrid_mode() and cget("moonlight.enabled") and cget("moonlight.host")) else False,
                  "addr": cget("moonlight.host") or ""},
         "busy": S.busy,
         "systems": S.lib,

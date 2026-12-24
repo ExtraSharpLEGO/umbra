@@ -227,6 +227,12 @@ body::after {
 }
 .tile-small:hover { border-color: var(--line-strong); }
 
+/* emulation-only mode (mode = "emulation"): one hero tile, no PLAY ON PC / PC status chip */
+.hero-emu { flex-direction: column; }
+.hero-emu .tile-games { flex: 1 1 auto; }
+.tile-games-solo .tile-title { font-size: 5.4rem; }
+html[data-mode="emulation"] #hostchip { display: none; }
+
 /* focus ring */
 .focusable { outline: none; }
 .focusable.focused {

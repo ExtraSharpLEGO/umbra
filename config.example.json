@@ -1,4 +1,5 @@
 {
+  "mode": "hybrid",
   "room_name": "Living Room",
   "port": 8720,
   "rom_root": "~/roms",

@@ -181,6 +181,7 @@ override with `UMBRA_HOME=`). It is created on first run from
 
 ```json
 {
+  "mode": "hybrid",
   "room_name": "Living Room",
   "port": 8720,
   "rom_root": "~/roms",
@@ -217,10 +218,11 @@ override with `UMBRA_HOME=`). It is created on first run from
 
 | Key | What it does |
 | --- | --- |
+| `mode` | Interface mode. `"hybrid"` (default) shows the Moonlight **PLAY ON PC** tile next to local emulation; `"emulation"` is **emulation only** — no PLAY ON PC tile, no PC status chip, the Streaming settings section is hidden and Moonlight launches are refused. Toggle live from Settings → **Hybrid mode** (or `launcher.py --set mode=emulation`). |
 | `room_name` | Top-bar label next to the logo. |
 | `port` | HTTP port for the local UI/API (bound to 127.0.0.1). |
 | `rom_root` | Folder holding one sub-folder per system (`nes/`, `snes/`, `ps2/`, …). |
-| `moonlight.enabled` | Show/allow the **PLAY ON PC** tile. |
+| `moonlight.enabled` | Allow Moonlight launches (Settings → *Play on PC*; the tile itself is governed by `mode`). |
 | `moonlight.host` / `.app` | Sunshine/GameStream host and the app name to launch. |
 | `moonlight.mac` | Optional Wake-on-LAN MAC — enables the wake-packet path when the host is off. |
 | `moonlight.port` | TCP port used for the ONLINE probe (default 47989). |

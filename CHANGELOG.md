@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.5-beta — 2026-12-24
+
+### Added — Hybrid mode setting (hybrid vs emulation-only interface)
+- New config key **`mode`**: `"hybrid"` (default — the Moonlight **PLAY ON PC** tile next to the
+  local-emulation **GAMES** tile) or `"emulation"` (**emulation only**). Toggle it in
+  Settings → **Interface → Hybrid mode**, with `launcher.py --set mode=emulation`, or through
+  `POST /api/config {"patch":{"mode":"emulation"}}`.
+- Emulation-only mode reconfigures the home screen: no PLAY ON PC tile — one full-width GAMES
+  tile (focus defaults to it) above the SETTINGS/POWER row; the PC status chip disappears from
+  the top bar; the *Streaming (Moonlight)* settings section and the Moonlight host/app rows are
+  hidden; the server skips the host ONLINE probe (`state.host.online` stays false) and refuses
+  `POST /api/launch {"kind":"moonlight"}` with *"Emulation-only mode — turn Hybrid mode on in
+  Settings to stream from your PC."* (`_run_moonlight` checks it too).
+- `state.mode` carries the active mode; the mode is mixed into `state.rev` so a mode switch from
+  the shell re-renders the page on the next poll. Aliases (`emulation_only`, `emu`, `false`, …)
+  normalise to `emulation`; anything else falls back to `hybrid`.
+- Existing installs pick up the default (`hybrid`) without editing `config.json`.
+
 ## 0.2.4-beta — 2026-12-24
 
 ### Fixed — screen tearing (tear band at the bottom under motion)

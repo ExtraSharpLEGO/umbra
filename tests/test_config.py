@@ -90,6 +90,38 @@ class ConfigLayer(unittest.TestCase):
         L.set_config_path("rom_root", "~/games")
         self.assertEqual(L.rom_root(), os.path.join(os.path.expanduser("~"), "games"))
 
+    def test_mode_hybrid_default_and_switch(self):
+        L = self.L
+        self.assertEqual(L.cget("mode"), "hybrid")
+        self.assertEqual(L.ui_mode(), "hybrid")
+        self.assertTrue(L.hybrid_mode())
+        L.set_config_path("mode", "emulation")
+        self.assertEqual(L.ui_mode(), "emulation")
+        self.assertFalse(L.hybrid_mode())
+        L.set_config_path("mode", "EMULATION_ONLY")     # aliases normalise
+        self.assertEqual(L.ui_mode(), "emulation")
+        L.set_config_path("mode", "hybrid")
+        self.assertEqual(L.ui_mode(), "hybrid")
+        L.set_config_path("mode", "nonsense")
+        self.assertEqual(L.ui_mode(), "hybrid")          # unknown falls back to hybrid
+
+    def test_mode_emulation_blocks_moonlight_launch(self):
+        L = self.L
+        L.set_config_path("mode", "emulation")
+        r = L.start_launch({"kind": "moonlight"})
+        self.assertIn("error", r)
+        self.assertIn("Hybrid", r["error"])
+        self.assertIsNone(L.S.busy)                     # nothing was started
+
+    def test_mode_in_state_payload(self):
+        L = self.L
+        L.set_config_path("mode", "emulation")
+        st = L.state_payload()
+        self.assertEqual(st["mode"], "emulation")
+        self.assertFalse(st["host"]["online"])          # no PC probe in emulation-only mode
+        L.set_config_path("mode", "hybrid")
+        self.assertEqual(L.state_payload()["mode"], "hybrid")
+
     def test_display_mode_default_and_noop(self):
         L = self.L
         self.assertEqual(L.cget("display.mode"), "1920x1080@60")

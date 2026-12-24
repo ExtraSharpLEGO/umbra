@@ -527,6 +527,7 @@
     const withGames = systems.filter(s => s.count > 0);
     const total = systems.reduce((a, s) => a + s.count, 0);
     const hostOn = DATA.host && DATA.host.online;
+    const emuOnly = DATA.mode === 'emulation';
 
     // top picks: one cover per system, max 14
     let picks = [];
@@ -586,9 +587,25 @@
       emDiag = `<div class="diag-scene em-diag" aria-hidden="true">${buildDiag(rows)}</div>`;
     }
 
-    $('#main').innerHTML = `
-      <section class="home">
-        <div class="hero">
+    // Two interface modes: hybrid = Moonlight (PLAY ON PC) + emulation; emulation = emulation only.
+    const sideRow = `
+            <div class="side-row">
+              <button class="tile tile-small focusable" data-key="settings" data-action="open-settings">SETTINGS</button>
+              <button class="tile tile-small focusable" data-key="power" data-action="open-power">POWER</button>
+            </div>`;
+    const gamesTile = (solo) =>
+          `<button class="tile tile-games${solo ? ' tile-games-solo' : ''} focusable" data-key="games"${solo ? ' data-default="1"' : ''} data-action="open-systems">
+              ${emDiag}
+              <div class="tile-kicker">LOCAL EMULATION</div>
+              <div class="tile-title">GAMES</div>
+              <div class="tile-sub">${withGames.length} systems &middot; ${total} titles</div>
+            </button>`;
+    const hero = emuOnly
+      ? `<div class="hero hero-emu">
+          ${gamesTile(true)}
+          ${sideRow}
+        </div>`
+      : `<div class="hero">
           <button class="tile tile-pc focusable${hostOn ? '' : ' offline'}" data-key="pc" data-default="1" data-action="play-pc">
             ${pcDiag}
             <div class="tile-kicker">STREAM FROM DESKTOP</div>
@@ -597,18 +614,13 @@
             <div class="tile-meta"><i class="dot ${hostOn ? 'on' : 'off'}"></i><span>${hostOn ? 'DESKTOP ONLINE' : 'DESKTOP OFFLINE'}</span></div>
           </button>
           <div class="side">
-            <button class="tile tile-games focusable" data-key="games" data-action="open-systems">
-              ${emDiag}
-              <div class="tile-kicker">LOCAL EMULATION</div>
-              <div class="tile-title">GAMES</div>
-              <div class="tile-sub">${withGames.length} systems &middot; ${total} titles</div>
-            </button>
-            <div class="side-row">
-              <button class="tile tile-small focusable" data-key="settings" data-action="open-settings">SETTINGS</button>
-              <button class="tile tile-small focusable" data-key="power" data-action="open-power">POWER</button>
-            </div>
+            ${gamesTile(false)}
+            ${sideRow}
           </div>
-        </div>
+        </div>`;
+    $('#main').innerHTML = `
+      <section class="home${emuOnly ? ' home-emu' : ''}">
+        ${hero}
         ${picks.length ? `<div class="strip-head">Top Picks</div>
         <div class="strip">${picks.map(g => cardHTML(g, 'pick')).join('')}</div>` : ''}
       </section>`;
@@ -718,8 +730,10 @@
     const rows = [
       ['Host', si.hostname || 'bazzite'],
       ['Address', si.ip || ''],
-      ['Moonlight host', (DATA.moonlight && DATA.moonlight.host) || ''],
-      ['Moonlight app', (DATA.moonlight && DATA.moonlight.app) || ''],
+      ...(DATA.mode === 'emulation' ? [] : [
+        ['Moonlight host', (DATA.moonlight && DATA.moonlight.host) || ''],
+        ['Moonlight app', (DATA.moonlight && DATA.moonlight.app) || ''],
+      ]),
       ['Display', si.display || ''],
       ['Storage', si.disk || ''],
       ['Uptime', si.uptime || ''],
@@ -767,7 +781,16 @@
     const all = DATA.systems_all || [];
     const host = ml.host || '';
     const test = hostTest || (DATA.host && DATA.host.online ? 'ONLINE' : (host ? 'OFFLINE' : 'NO HOST'));
+    const hybrid = DATA.mode !== 'emulation';
     return `
+        <div class="section-head">Interface</div>
+        <div class="cfg-list">
+          <button class="cfg-row focusable" data-key="cfg-mode" data-action="toggle-mode">
+            <span class="cfg-k">Hybrid mode <small>${hybrid ? 'Moonlight streaming + emulation on the home screen' : 'emulation only — streaming is hidden'}</small></span>
+            <span class="cfg-v ${hybrid ? 'on' : 'off'}">${hybrid ? 'ON' : 'OFF'}</span>
+          </button>
+        </div>
+        ${hybrid ? `
         <div class="section-head">Streaming (Moonlight)</div>
         <div class="cfg-list">
           <button class="cfg-row focusable" data-key="cfg-moonlight" data-action="toggle-moonlight">
@@ -778,7 +801,7 @@
             <span class="cfg-k">Test connection <small>${esc(host || 'set a Moonlight host first')}</small></span>
             <span class="cfg-v">${esc(test)}</span>
           </button>
-        </div>
+        </div>` : ''}
         <div class="section-head">Systems &amp; emulators</div>
         <div class="sys-toggles">
           ${all.map(x => `<button class="sys-toggle focusable${x.enabled ? ' on' : ''}" data-key="tog-${esc(x.key)}"
@@ -801,6 +824,14 @@
   // patch the values inside the rendered Settings screen instead of rebuilding it
   // (rebuilding resets scroll and flashes the focus ring)
   function updateSettingsDOM() {
+    const modeRow = document.querySelector('.cfg-row[data-key="cfg-mode"]');
+    if (modeRow) {
+      const hybrid = DATA.mode !== 'emulation';
+      const v = modeRow.querySelector('.cfg-v');
+      if (v) { v.textContent = hybrid ? 'ON' : 'OFF'; v.className = 'cfg-v ' + (hybrid ? 'on' : 'off'); }
+      const sm = modeRow.querySelector('small');
+      if (sm) sm.textContent = hybrid ? 'Moonlight streaming + emulation on the home screen' : 'emulation only — streaming is hidden';
+    }
     const ml = (DATA.config || {}).moonlight || {};
     const row = document.querySelector('.cfg-row[data-key="cfg-moonlight"]');
     if (row) {
@@ -833,6 +864,12 @@
   function toggleMoonlight() {
     const ml = (DATA.config || {}).moonlight || {};
     postConfig({ moonlight: { enabled: !ml.enabled } });
+  }
+
+  async function toggleMode() {
+    const next = (DATA.mode === 'emulation') ? 'hybrid' : 'emulation';
+    await postConfig({ mode: next });
+    if (view === 'settings') render();      // the Streaming section appears/disappears with the mode
   }
 
   async function testHost() {
@@ -1040,6 +1077,7 @@
     if (a === 'save-config') { await saveConfig(); return; }
     if (a === 'toggle-system') { toggleSystem(el.dataset.system); return; }
     if (a === 'toggle-moonlight') { toggleMoonlight(); return; }
+    if (a === 'toggle-mode') { toggleMode(); return; }
     if (a === 'test-host') { await testHost(); return; }
   }
 
@@ -1151,6 +1189,7 @@
       const s = await r.json();
       DATA = s;
       document.body.classList.toggle('kiosk', !!s.kiosk);
+      document.documentElement.dataset.mode = (s.mode === 'emulation') ? 'emulation' : 'hybrid';
       if (s.theme && s.theme !== theme) {
         theme = THEME_KEYS.includes(s.theme) ? s.theme : 'umbra';
         if (!themePreview) applyTheme(theme);

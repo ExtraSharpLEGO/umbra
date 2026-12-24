@@ -77,9 +77,18 @@ curl -s -X POST http://127.0.0.1:8720/api/rescan -d '{}'      # rebuild library 
 curl -s http://127.0.0.1:8720/api/state | python3 -m json.tool | head -60
 ```
 
-The Settings screen in the UI exposes the same: Moonlight on/off, *Test connection*, a chip per
-system (toggle emulator on/off), and *Edit configuration…* (a form for room name, host, app,
-port, MAC, ROM root, Steam fields).
+The Settings screen in the UI exposes the same: **Hybrid mode** (interface mode, see below),
+Moonlight on/off, *Test connection*, a chip per system (toggle emulator on/off), and
+*Edit configuration…* (a form for room name, host, app, port, MAC, ROM root, Steam fields).
+
+**Interface modes — `mode` (`hybrid` | `emulation`).** `hybrid` (default) = the home screen has
+both the Moonlight **PLAY ON PC** tile and the local emulation **GAMES** tile. `emulation` =
+emulation only: no PLAY ON PC tile (a single full-width GAMES tile, home focus defaults to it),
+no PC status chip in the top bar, the *Streaming (Moonlight)* settings section is hidden, the
+server never probes the host (`state.host.online` is always false) and
+`POST /api/launch {"kind":"moonlight"}` answers 400-style `{"error": "Emulation-only mode — …"}`.
+`state.mode` carries the value; a mode change bumps `state.rev` so the page re-renders even when
+the config was changed from the shell (`launcher.py --set mode=emulation`).
 
 ## 4. ROM folders
 
