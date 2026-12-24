@@ -217,13 +217,20 @@ class ConfigLayer(unittest.TestCase):
             del L.sgdb_key
 
     def test_ensure_metadata_fills_meta_and_cover(self):
-        from PIL import Image
+        try:
+            from PIL import Image
+        except Exception:            # CI has no Pillow: cover is stored as-is (no normalisation)
+            Image = None
         L = self.L
         fn = self._roms("snes", "Chrono Trigger (USA).sfc")
         L.set_config_path("sgdb.api_key", "KEY")
-        buf = os.path.join(self.tmp, "art.png")
-        Image.new("RGB", (600, 900), (40, 20, 80)).save(buf)
-        png = open(buf, "rb").read()
+        if Image:
+            buf = os.path.join(self.tmp, "art.png")
+            Image.new("RGB", (600, 900), (40, 20, 80)).save(buf)
+            with open(buf, "rb") as fh:
+                png = fh.read()
+        else:
+            png = b"\x89PNG\r\n\x1a\n" + b"\0" * 4096
         orig_get, orig_http = L._sgdb_get, L._http_bytes
 
         def fake(path, timeout=20):
@@ -245,7 +252,9 @@ class ConfigLayer(unittest.TestCase):
             gid = __import__("hashlib").md5(fn.encode()).hexdigest()[:10]
             cover = os.path.join(L.COVERDIR, "snes", gid + ".png")
             self.assertTrue(os.path.exists(cover))
-            self.assertEqual(Image.open(cover).size, (600, 800))
+            if Image:
+                with Image.open(cover) as im:
+                    self.assertEqual(im.size, (600, 800))
             # second run is a no-op (already looked up)
             self.assertEqual(L.ensure_metadata(), 0)
         finally:
