@@ -38,7 +38,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, unquote
 
-VERSION = "0.2.6-beta"
+VERSION = "0.2.7-beta"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 
@@ -109,6 +109,10 @@ DEFAULT_CONFIG = {
         "reboot": "systemctl reboot",
         "allow_desktop": True,          # show "Exit to desktop" (kiosk installs only)
     },
+    "sgdb": {                              # SteamGridDB: metadata + 2:3 artwork (needs a free API key)
+        "enabled": True,
+        "api_key": "",
+    },
     "covers": {"fetch": True},           # auto-fetch box art from libretro-thumbnails
     "input": {"game_menu": True},         # controller Home+Start opens the in-game menu (emulators and Moonlight)
     "display": {
@@ -161,6 +165,9 @@ def config_public():
     st = out.get("steam")
     if isinstance(st, dict):
         st["api_key_set"] = bool(st.pop("api_key", ""))
+    sg = out.get("sgdb")
+    if isinstance(sg, dict):
+        sg["api_key_set"] = bool(sg.pop("api_key", ""))
     out["config_path"] = CONFIG_PATH
     out["version"] = VERSION
     return out
@@ -697,6 +704,369 @@ def normalize_covers(force=False):
     except Exception as e:
         log(f"normalize_covers: {e}")
     return n
+
+
+# --------------------------------------------------------------------------- #
+# SteamGridDB: automatic metadata (title/year) + 2:3 artwork
+# --------------------------------------------------------------------------- #
+SGDB_API = (os.environ.get("UMBRA_SGDB_API") or "https://www.steamgriddb.com/api/v2").rstrip("/")
+_sgdb_lock = threading.Lock()
+_sgdb_last = [0.0]
+_meta_lock = threading.Lock()
+_art_cache = {}
+SGDB_MISS_TTL = 7 * 86400        # don't re-ask SteamGridDB for a title it doesn't know for a week
+
+
+def sgdb_key():
+    return (os.environ.get("UMBRA_SGDB_KEY") or cget("sgdb.api_key") or "").strip()
+
+
+def sgdb_enabled():
+    return bool(cget("sgdb.enabled", True)) and bool(sgdb_key())
+
+
+def _sgdb_get(path, timeout=20):
+    """GET a SteamGridDB v2 path (Bearer key). Throttled to about one request a second."""
+    key = sgdb_key()
+    if not key:
+        return None
+    with _sgdb_lock:
+        wait = 1.05 - (time.time() - _sgdb_last[0])
+        if wait > 0:
+            time.sleep(wait)
+        _sgdb_last[0] = time.time()
+    try:
+        req = urllib.request.Request(SGDB_API + path, headers={
+            "Authorization": "Bearer " + key, "Accept": "application/json",
+            "User-Agent": "umbra-launcher"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8", "ignore"))
+    except Exception as e:
+        log(f"sgdb {path}: {e}")
+        return None
+
+
+def sgdb_pick_game(query):
+    """Best SteamGridDB match for a title -> {'id', 'name', 'year'} or None."""
+    q = (query or "").strip()
+    if not q:
+        return None
+    d = _sgdb_get("/search/autocomplete/" + urllib.parse.quote(q))
+    rows = (d or {}).get("data") or []
+    nq = _norm_title(q)
+    best, best_score = None, 0.0
+    for r in rows[:12]:
+        nm = r.get("name") or ""
+        nr = _norm_title(nm)
+        if not nr:
+            continue
+        score = difflib.SequenceMatcher(None, nq, nr).ratio()
+        if nr == nq:
+            score += 1.0
+        elif nr.startswith(nq) or nq.startswith(nr):
+            score += 0.2
+        if score > best_score:
+            best, best_score = r, score
+    if not best or best_score < 0.6:
+        return None
+    year = ""
+    try:
+        if best.get("release_date"):
+            year = str(datetime.datetime.fromtimestamp(int(best["release_date"]), datetime.timezone.utc).year)
+    except Exception:
+        year = ""
+    return {"id": int(best.get("id") or 0), "name": best.get("name") or q, "year": year}
+
+
+def sgdb_grids(game_id):
+    """Portrait (2:3-ish) static grids for a SteamGridDB game id, best match first."""
+    d = _sgdb_get(f"/grids/game/{int(game_id)}?types=static&mimes=image/jpeg,image/png,image/webp&nsfw=false")
+    rows = (d or {}).get("data") or []
+    out = []
+    for g in rows:
+        url = g.get("url") or ""
+        try:
+            w = int(g.get("width") or 0)
+            h = int(g.get("height") or 0)
+        except Exception:
+            continue
+        if not url or w <= 0 or h <= 0:
+            continue
+        ratio = w / float(h)
+        if ratio < 0.45 or ratio > 0.85:      # our cards are 3:4 — skip banners and squares
+            continue
+        score = abs(ratio - 0.6667) * 10.0 - (0.15 if w >= 600 else 0.0)
+        out.append({"score": score, "url": url, "thumb": g.get("thumb") or url,
+                    "w": w, "h": h, "id": g.get("id")})
+    out.sort(key=lambda t: t["score"])
+    return out
+
+
+def sgdb_art_candidates(query, limit=150):
+    """Portrait grids across the best SteamGridDB matches for `query` (cached 10 min)."""
+    q = (query or "").strip()
+    key_k = _norm_title(q)
+    if not key_k:
+        return []
+    hit = _art_cache.get(key_k)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    out, seen = [], set()
+    d = _sgdb_get("/search/autocomplete/" + urllib.parse.quote(q))
+    for r in ((d or {}).get("data") or [])[:3]:
+        gid = r.get("id")
+        if not gid:
+            continue
+        for g in sgdb_grids(gid):
+            if g["url"] in seen:
+                continue
+            seen.add(g["url"])
+            it = dict(g)
+            it["game"] = r.get("name") or ""
+            out.append(it)
+            if len(out) >= limit:
+                break
+        if len(out) >= limit:
+            break
+    _art_cache[key_k] = (time.time(), out)
+    return out
+
+
+def _meta_get(meta, syskey, fn):
+    return ((meta.get(syskey) or {}).get(fn) or {}).copy()
+
+
+def _meta_put(meta, syskey, fn, **fields):
+    node = meta.setdefault(syskey, {})
+    cur = (node.get(fn) or {}).copy()
+    cur.update(fields)
+    node[fn] = cur
+    return cur
+
+
+def _game_file(syskey, fn):
+    """Absolute path of an existing ROM (system key + bare filename), or None."""
+    s = SYS_BY_KEY.get(syskey)
+    if not s or not fn or "/" in fn or "\\" in fn or fn.startswith("."):
+        return None
+    p = os.path.join(rom_root(), s["dir"], fn)
+    return p if os.path.isfile(p) else None
+
+
+def _cover_gid(fn):
+    return hashlib.md5(fn.encode("utf-8", "ignore")).hexdigest()[:10]
+
+
+def set_cover_from_url(syskey, fn, url):
+    """Download one artwork image and store it as the game's 3:4 cover. True on success."""
+    gid = _cover_gid(fn)
+    outdir = os.path.join(COVERDIR, syskey)
+    os.makedirs(outdir, exist_ok=True)
+    dest = os.path.join(outdir, gid + ".png")
+    try:
+        data = _http_bytes(url, 45)
+    except Exception as e:
+        log(f"art download {syskey}/{fn}: {e}")
+        return False
+    if len(data) < 1000:
+        log(f"art download {syskey}/{fn}: empty ({len(data)}b)")
+        return False
+    tmp = dest + ".art"
+    try:
+        with open(tmp, "wb") as fh:
+            fh.write(data)
+        normalize_cover(tmp)              # rewrites tmp in place to 600x800 PNG when PIL is present
+        for ext in (".jpg", ".jpeg", ".webp"):
+            alt = os.path.join(outdir, gid + ext)
+            if os.path.exists(alt):
+                try:
+                    os.remove(alt)
+                except OSError:
+                    pass
+        os.replace(tmp, dest)
+        return True
+    except Exception as e:
+        log(f"art store {syskey}/{fn}: {e}")
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return False
+
+
+def ensure_metadata(force=False):
+    """SteamGridDB pass: fill missing metadata (title/year/sgdb id) and missing artwork.
+
+    Never touches a game the user edited by hand (meta.manual) or whose cover was picked
+    manually (meta.cover_manual). Safe to call repeatedly: games already looked up are skipped.
+    """
+    if not sgdb_key():
+        return 0
+    if not _meta_lock.acquire(blocking=False):
+        return 0
+    n = 0
+    try:
+        meta = load_json(META_PATH, {}) or {}
+        changed = False
+        now = time.time()
+        for s in SYSTEMS:
+            if not system_enabled(s["key"]):
+                continue
+            d = os.path.join(rom_root(), s["dir"])
+            if not os.path.isdir(d):
+                continue
+            for fn in sorted(os.listdir(d)):
+                p = os.path.join(d, fn)
+                if fn.startswith(".") or not os.path.isfile(p):
+                    continue
+                if os.path.splitext(fn)[1].lower() not in s["exts"]:
+                    continue
+                cur = _meta_get(meta, s["key"], fn)
+                gid = _cover_gid(fn)
+                need_meta = not cur.get("sgdb_id")
+                need_art = cover_url(s["key"], gid) is None and not cur.get("cover_manual")
+                if not need_meta and not need_art:
+                    continue
+                if cur.get("manual") and not force:
+                    continue
+                if need_meta and not force and now - float(cur.get("miss") or 0) < SGDB_MISS_TTL:
+                    continue
+                q = cur.get("title") or clean_title(fn)
+                res = sgdb_pick_game(q)
+                if not res:
+                    _meta_put(meta, s["key"], fn, miss=int(now))
+                    changed = True
+                    continue
+                fields = {"sgdb_id": res["id"], "sgdb_name": res["name"], "sgdb_ts": int(now)}
+                fields.pop("miss", None)
+                if res["year"] and not cur.get("year"):
+                    fields["year"] = res["year"]
+                if not cur.get("title") and _norm_title(res["name"]) == _norm_title(clean_title(fn)):
+                    fields["title"] = res["name"]
+                _meta_put(meta, s["key"], fn, **fields)
+                changed = True
+                n += 1
+                if (need_art or force) and not cur.get("cover_manual"):
+                    grids = sgdb_grids(res["id"])
+                    if grids and set_cover_from_url(s["key"], fn, grids[0]["url"]):
+                        _meta_put(meta, s["key"], fn, cover_src="sgdb", cover_ts=int(now))
+        if changed:
+            save_json(META_PATH, meta)
+            S.meta = meta
+            build_library()
+        return n
+    finally:
+        _meta_lock.release()
+
+
+def ensure_metadata_async():
+    if sgdb_key():
+        threading.Thread(target=ensure_metadata, daemon=True).start()
+
+
+def meta_save(payload):
+    """POST /api/meta — manual title/year edit for one game (locks it against the auto pass)."""
+    syskey = str(payload.get("system") or "")
+    fn = str(payload.get("rom") or "")
+    if not _game_file(syskey, fn):
+        return {"error": "Game not found."}
+    meta = load_json(META_PATH, {}) or {}
+    cur = _meta_get(meta, syskey, fn)
+    if "title" in payload:
+        t = str(payload.get("title") or "").strip()
+        if t:
+            cur["title"] = t
+        else:
+            cur.pop("title", None)
+    if "year" in payload:
+        y = str(payload.get("year") or "").strip()
+        if y:
+            cur["year"] = y
+        else:
+            cur.pop("year", None)
+    cur["manual"] = True
+    meta.setdefault(syskey, {})[fn] = cur
+    save_json(META_PATH, meta)
+    S.meta = meta
+    build_library()
+    log(f"meta save {syskey}/{fn}: {cur.get('title', '')} {cur.get('year', '')}".strip())
+    return {"ok": True}
+
+
+def art_list(params):
+    """GET /api/art — one page of SteamGridDB artwork candidates for a game."""
+    syskey = params.get("system") or ""
+    fn = params.get("rom") or ""
+    q = (params.get("q") or "").strip()
+    try:
+        offset = max(0, int(params.get("offset") or 0))
+    except Exception:
+        offset = 0
+    try:
+        limit = min(60, max(1, int(params.get("limit") or 15)))
+    except Exception:
+        limit = 15
+    cur = _meta_get(S.meta or {}, syskey, fn)
+    query = q or cur.get("title") or clean_title(fn or "?")
+    enabled = bool(sgdb_key())
+    items = sgdb_art_candidates(query) if enabled else []
+    page = items[offset:offset + limit]
+    return {"ok": True, "enabled": enabled, "query": query, "total": len(items),
+            "offset": offset, "limit": limit,
+            "has_more": offset + len(page) < len(items),
+            "items": [{"url": it["url"], "thumb": it["thumb"], "w": it["w"], "h": it["h"],
+                       "game": it.get("game") or ""} for it in page]}
+
+
+def art_use(payload):
+    """POST /api/art/use — make a SteamGridDB (or any) artwork URL the game's cover."""
+    syskey = str(payload.get("system") or "")
+    fn = str(payload.get("rom") or "")
+    url = str(payload.get("url") or "")
+    if not _game_file(syskey, fn):
+        return {"error": "Game not found."}
+    if not url.startswith(("https://", "http://")):
+        return {"error": "Bad artwork URL."}
+    if not set_cover_from_url(syskey, fn, url):
+        return {"error": "Could not download that artwork."}
+    meta = load_json(META_PATH, {}) or {}
+    _meta_put(meta, syskey, fn, cover_manual=True, cover_src="sgdb", cover_ts=int(time.time()))
+    save_json(META_PATH, meta)
+    S.meta = meta
+    build_library()
+    log(f"art use {syskey}/{fn}: {url[:120]}")
+    return {"ok": True, "cover": cover_url(syskey, _cover_gid(fn))}
+
+
+def art_refetch(payload):
+    """POST /api/art/refetch — re-run the SteamGridDB lookup for one game (metadata + best cover)."""
+    syskey = str(payload.get("system") or "")
+    fn = str(payload.get("rom") or "")
+    if not _game_file(syskey, fn):
+        return {"error": "Game not found."}
+    if not sgdb_key():
+        return {"error": "Add a SteamGridDB API key in Settings → Configuration first."}
+    meta = load_json(META_PATH, {}) or {}
+    cur = _meta_get(meta, syskey, fn)
+    query = str(payload.get("title") or cur.get("title") or clean_title(fn)).strip()
+    res = sgdb_pick_game(query)
+    if not res:
+        return {"error": f"SteamGridDB has no match for “{query}”."}
+    grids = sgdb_grids(res["id"])
+    art = bool(grids) and set_cover_from_url(syskey, fn, grids[0]["url"])
+    fields = {"sgdb_id": res["id"], "sgdb_name": res["name"], "sgdb_ts": int(time.time())}
+    if res["year"]:
+        fields["year"] = res["year"]
+    if _norm_title(res["name"]) == _norm_title(query) and not cur.get("manual"):
+        fields["title"] = res["name"]
+    _meta_put(meta, syskey, fn, **fields)
+    if art:
+        _meta_put(meta, syskey, fn, cover_src="sgdb", cover_ts=int(time.time()))
+    save_json(META_PATH, meta)
+    S.meta = meta
+    build_library()
+    log(f"art refetch {syskey}/{fn}: {res['name']} art={art}")
+    return {"ok": True, "matched": res["name"], "year": res["year"], "art": art}
 
 
 def build_library():
@@ -1689,6 +2059,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "version": VERSION})
         if path == "/api/config":
             return self._json(config_public())
+        if path == "/api/art":
+            qs = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+            return self._json(art_list(qs))
         if path == "/api/nav":
             # long-poll: sleep until a new d-pad direction is pushed (up to 12 s)
             try:
@@ -1755,6 +2128,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/rescan":
             threading.Thread(target=build_library, daemon=True).start()
             ensure_covers_async()
+            ensure_metadata_async()
             return self._json({"ok": True})
         if u.path == "/api/config":
             patch = body.get("patch") if isinstance(body, dict) and isinstance(body.get("patch"), dict) else body
@@ -1762,6 +2136,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "bad request"}, 400)
             apply_config_patch(patch)
             return self._json({"ok": True, "config": config_public()})
+        if u.path == "/api/meta":
+            res = meta_save(body if isinstance(body, dict) else {})
+            return self._json(res, 200 if res.get("ok") else 400)
+        if u.path == "/api/art/use":
+            res = art_use(body if isinstance(body, dict) else {})
+            return self._json(res, 200 if res.get("ok") else 400)
+        if u.path == "/api/art/refetch":
+            res = art_refetch(body if isinstance(body, dict) else {})
+            return self._json(res, 200 if res.get("ok") else 400)
         if u.path == "/api/theme":
             name = (body or {}).get("theme") if isinstance(body, dict) else None
             ok = set_theme(name)
@@ -1878,6 +2261,9 @@ def apply_config_patch(patch, save=True):
         build_library()
     if steam_enabled():
         steam_refresh_async(force=True)
+    if "sgdb" in patch or any(str(k).startswith("sgdb.") for k in flat):
+        _art_cache.clear()
+        ensure_metadata_async()
     return CFG
 
 
@@ -2022,6 +2408,7 @@ def main():
     log(f"start umbra {VERSION} (web_only={web_only}) rev={S.rev} config={CONFIG_PATH}")
     if cget("covers.fetch", True):
         ensure_covers_async()
+    ensure_metadata_async()
     S.steam = steam_load_cache()
     if steam_enabled():
         steam_refresh_async()

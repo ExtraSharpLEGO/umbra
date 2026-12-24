@@ -12,6 +12,10 @@
     "label": "DESKTOP PC",
     "flatpak": "com.moonlight_stream.Moonlight"
   },
+  "sgdb": {
+    "enabled": true,
+    "api_key": ""
+  },
   "steam": {
     "enabled": false,
     "api_key": "",

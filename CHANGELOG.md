@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.2.7-beta — 2026-12-24
+
+### Added — SteamGridDB metadata + artwork, automatic for every game as it is added
+- New `sgdb` config block (`enabled`, `api_key`; env fallback `SGDB_API_KEY`). With a free
+  SteamGridDB API key every game added to an enabled system is looked up automatically: the title is
+  matched on SteamGridDB, `year` comes from its release date, and a game without a cover gets its
+  best 2:3 SteamGridDB grid as artwork (normalised to the usual 600x800 tile). Runs in the background
+  on startup, on *Rescan library*, and whenever `sgdb.*` is patched — one request per second, misses
+  cached for 7 days, so it never stalls the launcher.
+- Hand-edited games (`POST /api/meta`) and hand-picked covers (`POST /api/art/use`) are flagged
+  `manual` / `cover_manual` and the automatic pass never overwrites them.
+- New API: `GET /api/art?system=&rom=&offset=&limit=&q=` (paged SteamGridDB artwork candidates,
+  15 per page, `q` overrides the search name), `POST /api/art/use`, `POST /api/art/refetch`,
+  `POST /api/meta`.
+- Settings → **Artwork** shows the SteamGridDB status; the key goes in *Edit configuration…*.
+
+### Added — Select a game to edit its metadata and artwork
+- **Select (A) / click on a game card now opens the game screen** instead of launching straight
+  away: a cover preview, editable **Title** + **Year**, **Save metadata**, **Re-fetch artwork**
+  (SteamGridDB lookup for whatever is in the title field), an artwork search box, and a paged
+  artwork gallery — 15 candidates per page, the next 15 load as you scroll the grid (or step the
+  d-pad onto the last row); picking a tile sets it as the cover immediately. **Play** is the
+  default-focused button, so A-A still starts the game.
+- Card meta line now shows the year picked up from SteamGridDB when there is one.
+
 ## 0.2.6-beta — 2026-12-24
 
 ### Changed — the home strip is now **Recently Played** instead of Top Picks

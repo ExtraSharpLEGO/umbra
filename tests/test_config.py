@@ -122,6 +122,135 @@ class ConfigLayer(unittest.TestCase):
         L.set_config_path("mode", "hybrid")
         self.assertEqual(L.state_payload()["mode"], "hybrid")
 
+    # ---- SteamGridDB metadata + artwork ------------------------------------ #
+    def _roms(self, rel, name, data=b"x" * 4096):
+        d = os.path.join(self.tmp, "roms", rel)
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, name), "wb") as fh:
+            fh.write(data)
+        self.L.set_config_path("rom_root", os.path.join(self.tmp, "roms"))
+        self.L.build_library()
+        return name
+
+    def test_sgdb_defaults_and_key_masked(self):
+        L = self.L
+        self.assertIs(L.cget("sgdb.enabled"), True)
+        self.assertEqual(L.cget("sgdb.api_key"), "")
+        self.assertFalse(L.sgdb_enabled())
+        L.set_config_path("sgdb.api_key", "KEY123")
+        self.assertTrue(L.sgdb_enabled())
+        pub = L.config_public()
+        self.assertNotIn("api_key", pub["sgdb"])
+        self.assertTrue(pub["sgdb"]["api_key_set"])
+        self.assertNotIn("KEY123", json.dumps(pub))
+
+    def test_sgdb_pick_and_grids(self):
+        L = self.L
+        L.set_config_path("sgdb.api_key", "KEY")
+
+        def fake(path, timeout=20):
+            if path.startswith("/search/autocomplete/"):
+                return {"data": [{"id": 11, "name": "Some Other Game", "release_date": 946684800},
+                                 {"id": 22, "name": "Chrono Trigger", "release_date": 796262400}]}
+            if path.startswith("/grids/game/22"):
+                return {"data": [
+                    {"url": "u-square", "width": 512, "height": 512},
+                    {"url": "u-banner", "width": 920, "height": 430},
+                    {"url": "u-good", "width": 600, "height": 900, "thumb": "t-good"},
+                    {"url": "u-tall", "width": 400, "height": 600}]}
+            return None
+
+        orig = L._sgdb_get
+        L._sgdb_get = fake
+        try:
+            res = L.sgdb_pick_game("Chrono Trigger")
+            self.assertEqual(res["id"], 22)
+            self.assertEqual(res["year"], "1995")
+            grids = L.sgdb_grids(22)
+            self.assertEqual(grids[0]["url"], "u-good")        # 2:3 wins over 2:3-ish 400x600
+            self.assertEqual(grids[0]["thumb"], "t-good")
+            self.assertEqual([g["url"] for g in grids], ["u-good", "u-tall"])
+            self.assertIsNone(L.sgdb_pick_game("zzzz nothing matches"))   # weak matches are rejected
+        finally:
+            L._sgdb_get = orig
+
+    def test_meta_save_locks_manual_edits(self):
+        L = self.L
+        fn = self._roms("snes", "Chrono Trigger (USA).sfc")
+        res = L.meta_save({"system": "snes", "rom": fn, "title": "Chrono Trigger", "year": "1995"})
+        self.assertTrue(res.get("ok"))
+        disk = json.load(open(L.META_PATH))
+        e = disk["snes"][fn]
+        self.assertEqual((e["title"], e["year"]), ("Chrono Trigger", "1995"))
+        self.assertTrue(e["manual"])
+        self.assertEqual(L.meta_save({"system": "snes", "rom": "missing.sfc"})["error"], "Game not found.")
+
+    def test_art_list_pages_fifteen(self):
+        L = self.L
+        fn = self._roms("snes", "Chrono Trigger (USA).sfc")
+        L.sgdb_key = lambda: "KEY"
+        orig_get = L._sgdb_get
+
+        def fake(path, timeout=20):
+            if path.startswith("/search/autocomplete/"):
+                return {"data": [{"id": 5, "name": "Chrono Trigger", "release_date": 796262400}]}
+            if path.startswith("/grids/game/5"):
+                return {"data": [{"url": "u%02d" % i, "width": 600, "height": 900} for i in range(40)]}
+            return None
+
+        L._sgdb_get = fake
+        L._art_cache.clear()
+        try:
+            p0 = L.art_list({"system": "snes", "rom": fn, "q": "Chrono Trigger", "offset": "0", "limit": "15"})
+            self.assertTrue(p0["enabled"])
+            self.assertEqual(p0["total"], 40)
+            self.assertEqual(len(p0["items"]), 15)
+            self.assertTrue(p0["has_more"])
+            p1 = L.art_list({"system": "snes", "rom": fn, "q": "Chrono Trigger", "offset": "15", "limit": "15"})
+            self.assertEqual(p1["items"][0]["url"], "u15")
+            p2 = L.art_list({"system": "snes", "rom": fn, "q": "Chrono Trigger", "offset": "30", "limit": "15"})
+            self.assertEqual(len(p2["items"]), 10)
+            self.assertFalse(p2["has_more"])
+        finally:
+            L._sgdb_get = orig_get
+            L._art_cache.clear()
+            del L.sgdb_key
+
+    def test_ensure_metadata_fills_meta_and_cover(self):
+        from PIL import Image
+        L = self.L
+        fn = self._roms("snes", "Chrono Trigger (USA).sfc")
+        L.set_config_path("sgdb.api_key", "KEY")
+        buf = os.path.join(self.tmp, "art.png")
+        Image.new("RGB", (600, 900), (40, 20, 80)).save(buf)
+        png = open(buf, "rb").read()
+        orig_get, orig_http = L._sgdb_get, L._http_bytes
+
+        def fake(path, timeout=20):
+            if path.startswith("/search/autocomplete/"):
+                return {"data": [{"id": 5, "name": "Chrono Trigger", "release_date": 796262400}]}
+            if path.startswith("/grids/game/5"):
+                return {"data": [{"url": "https://example.invalid/a.png", "width": 600, "height": 900}]}
+            return None
+
+        L._sgdb_get = fake
+        L._http_bytes = lambda url, timeout=60: png
+        try:
+            n = L.ensure_metadata()
+            self.assertEqual(n, 1)
+            meta = json.load(open(L.META_PATH))
+            e = meta["snes"][fn]
+            self.assertEqual(e["sgdb_id"], 5)
+            self.assertEqual(e["year"], "1995")
+            gid = __import__("hashlib").md5(fn.encode()).hexdigest()[:10]
+            cover = os.path.join(L.COVERDIR, "snes", gid + ".png")
+            self.assertTrue(os.path.exists(cover))
+            self.assertEqual(Image.open(cover).size, (600, 800))
+            # second run is a no-op (already looked up)
+            self.assertEqual(L.ensure_metadata(), 0)
+        finally:
+            L._sgdb_get, L._http_bytes = orig_get, orig_http
+
     def test_display_mode_default_and_noop(self):
         L = self.L
         self.assertEqual(L.cget("display.mode"), "1920x1080@60")

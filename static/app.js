@@ -15,6 +15,9 @@
   let pendingRender = false;
   let lastNoticeId = 0;
   let hostTest = '';
+  let editSys = null, editRom = null;     // the game open in the metadata editor (view = 'game')
+  let artState = { items: [], total: 0, loading: false, more: false, query: '', enabled: true, err: '' };
+  let artSeq = 0;                        // ignores stale /api/art answers
   let pendingScroll = null;      // scroll offsets kept across a re-render
   let lastMenuSeq = 0;           // controller Home press while a game runs (from the launcher)
   let gameMenu = false;          // the in-game menu modal is open
@@ -163,6 +166,11 @@
     if (pv) { if (themePreview !== pv) { themePreview = pv; applyTheme(pv); } }
     else if (themePreview) { themePreview = null; applyTheme(theme); }
     try { el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); } catch (e) {}
+    // artwork gallery: stepping onto the last row pulls the next page
+    if (el.dataset && el.dataset.action === 'use-art' && artState.more && !artState.loading) {
+      const idx = parseInt(el.dataset.idx || '-1', 10);
+      if (idx >= 0 && idx >= artState.items.length - 3) loadArt(false);
+    }
     rememberFocus(el);
   }
   function rememberFocus(el) {
@@ -251,7 +259,7 @@
       ? `<div class="cbg" style="background-image:url('${esc(g.cover)}')"></div><img src="${esc(g.cover)}" alt="" onerror="this.parentNode.classList.add('noimg');this.remove()">`
       : '';
     return `<button class="card focusable${g.cover ? '' : ' nocover'}" data-key="${esc(keyPrefix)}-${esc(g.id)}"
-        data-action="launch" data-system="${esc(g._system || '')}" data-rom="${esc(g._rom || g.id)}" data-sys="${esc(g._system || '')}">
+        data-action="edit" data-system="${esc(g._system || '')}" data-rom="${esc(g._rom || g.id)}" data-sys="${esc(g._system || '')}">
         <div class="cover">${g.cover ? cover : `<div class="placeholder">${esc(monogram(g.title))}</div>`}</div>
         <div class="card-title">${esc(g.title)}</div>
         <div class="card-meta">${esc(g._when || g.year || (g._sysname || ''))}</div>
@@ -678,6 +686,161 @@
     restoreFocus();
   }
 
+
+  /* ---------------- game metadata editor (select a card) ------------------ */
+  function gameByRom(sys, rom) {
+    const s = (DATA.systems || []).find(x => x.key === sys);
+    const g = s && (s.games || []).find(x => x.rom === rom);
+    return { sys: s, g };
+  }
+
+  function openEditor(sys, rom) {
+    editSys = sys; editRom = rom;
+    view = 'game';
+    artSeq += 1;
+    artState = { items: [], total: 0, offset: 0, loading: false, more: true, query: '', enabled: true, err: '' };
+    render();
+  }
+
+  function renderGame() {
+    const { sys, g } = gameByRom(editSys, editRom);
+    if (!sys || !g) { view = sys ? 'games' : 'systems'; render(); return; }
+    const cover = g.cover ? ` style="background-image:url('${esc(g.cover)}')"` : '';
+    $('#main').innerHTML = `
+      <div class="games-wrap edit-wrap">
+        <div class="games-head">
+          <button class="backchip focusable" data-key="back" data-action="back">&#9664; ${esc(sys.short || sys.name)}</button>
+          <div class="view-title">GAME<span class="count">${esc(sys.name)} &middot; ${esc(editRom)}</span></div>
+        </div>
+        <div class="edit-body">
+          <div class="edit-side">
+            <div class="edit-cover${g.cover ? '' : ' none'}" id="edit-cover"${cover}></div>
+            <button class="btn btn-primary focusable" data-key="play" data-default="1" data-action="launch"
+              data-system="${esc(editSys)}" data-rom="${esc(editRom)}">&#9654; Play</button>
+            <button class="btn focusable" data-key="save-meta" data-action="save-meta">Save metadata</button>
+            <button class="btn focusable" data-key="refetch-art" data-action="refetch-art">Re-fetch artwork</button>
+          </div>
+          <div class="edit-main">
+            <div class="edit-fields">
+              <label class="cfg-field"><span>Title</span>
+                <input id="ed-title" type="text" value="${esc(g.title || '')}" spellcheck="false" autocomplete="off"></label>
+              <label class="cfg-field"><span>Year</span>
+                <input id="ed-year" type="text" value="${esc(g.year || '')}" placeholder="1998" spellcheck="false" autocomplete="off"></label>
+            </div>
+            <div class="edit-search">
+              <input id="ed-artq" type="text" value="${esc(g.title || '')}" placeholder="Search SteamGridDB for artwork" spellcheck="false" autocomplete="off">
+              <button class="btn focusable" data-key="search-art" data-action="search-art">Search artwork</button>
+            </div>
+            <div class="section-head">Artwork <span id="art-count" class="art-count"></span></div>
+            <div class="art-grid" id="art-grid"></div>
+          </div>
+        </div>
+      </div>`;
+    const grid = $('#art-grid');
+    if (grid) grid.addEventListener('scroll', () => {
+      if (grid.scrollTop + grid.clientHeight >= grid.scrollHeight - 150) loadArt(false);
+    });
+    paintArt();
+    scrollRestore(pendingScroll); pendingScroll = null;
+    restoreFocus();
+    if (!artState.items.length && !artState.loading) loadArt(true);
+  }
+
+  function paintArt() {
+    const grid = $('#art-grid');
+    if (!grid) return;
+    const count = $('#art-count');
+    if (count) count.textContent = artState.total ? `${artState.items.length} / ${artState.total}` : '';
+    if (!artState.items.length) {
+      let msg = 'Loading artwork…';
+      if (!artState.enabled) msg = 'Add a SteamGridDB API key in Settings → Configuration to fetch artwork.';
+      else if (artState.err) msg = artState.err;
+      else if (!artState.loading) msg = 'No artwork found — try searching a different title.';
+      grid.innerHTML = `<div class="art-empty">${esc(msg)}</div>`;
+      return;
+    }
+    let html = artState.items.map((it, i) => `
+        <button class="art-tile focusable" data-key="art-${i}" data-action="use-art" data-idx="${i}" data-url="${esc(it.url)}">
+          <img src="${esc(it.thumb || it.url)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${esc(it.url)}'">
+        </button>`).join('');
+    if (artState.more) html += `<button class="art-more focusable" data-key="art-more" data-action="more-art">${artState.loading ? 'Loading…' : 'Load more'}</button>`;
+    grid.innerHTML = html;
+  }
+
+  async function loadArt(reset) {
+    if (artState.loading) return;
+    if (reset) { artState.items = []; artState.offset = 0; artState.total = 0; artState.err = ''; artState.more = true; }
+    if (!artState.more && !reset) return;
+    artState.loading = true;
+    const seq = ++artSeq;
+    const qEl = $('#ed-artq'), tEl = $('#ed-title');
+    const q = ((qEl && qEl.value) || (tEl && tEl.value) || '').trim();
+    try {
+      const r = await fetch(`/api/art?system=${encodeURIComponent(editSys)}&rom=${encodeURIComponent(editRom)}&offset=${artState.offset || 0}&limit=15&q=${encodeURIComponent(q)}`);
+      const j = await r.json();
+      if (seq !== artSeq) return;
+      artState.enabled = j.enabled !== false;
+      artState.total = j.total || 0;
+      artState.more = !!j.has_more;
+      if (j.items && j.items.length) { artState.items = artState.items.concat(j.items); artState.offset = artState.items.length; }
+      else artState.more = false;
+    } catch (e) { artState.err = 'Artwork search failed.'; artState.more = false; }
+    artState.loading = false;
+    if (seq === artSeq) paintArt();
+  }
+
+  function resetArt() {
+    artSeq += 1;
+    artState = { items: [], total: 0, offset: 0, loading: false, more: true, query: '', enabled: true, err: '' };
+    paintArt();
+  }
+
+  async function searchArt() { resetArt(); await loadArt(true); }
+
+  async function saveMeta() {
+    const t = (($('#ed-title') || {}).value || '').trim();
+    const y = (($('#ed-year') || {}).value || '').trim();
+    try {
+      await fetch('/api/meta', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ system: editSys, rom: editRom, title: t, year: y }) });
+    } catch (e) {}
+    await tick(true);
+    render();
+    flashOverlay('Metadata saved', '', 'GAME');
+  }
+
+  async function refetchArt() {
+    const t = (($('#ed-title') || {}).value || '').trim();
+    flashOverlay('Searching SteamGridDB…', '', 'ARTWORK');
+    let j = {};
+    try {
+      const r = await fetch('/api/art/refetch', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ system: editSys, rom: editRom, title: t }) });
+      j = await r.json();
+    } catch (e) { j = { error: 'Artwork lookup failed.' }; }
+    if (j.error) { flashOverlay(j.error, '', 'ARTWORK'); return; }
+    resetArt();
+    await tick(true);
+    render();
+    loadArt(true);
+    flashOverlay((j.matched || 'Matched') + (j.art ? ' — artwork set' : ' — no artwork found'), '', 'STEAMGRIDDB');
+  }
+
+  async function useArt(url) {
+    flashOverlay('Applying artwork…', '', 'STEAMGRIDDB');
+    let j = {};
+    try {
+      const r = await fetch('/api/art/use', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ system: editSys, rom: editRom, url }) });
+      j = await r.json();
+    } catch (e) { j = { error: 'Could not apply that artwork.' }; }
+    if (j.error) { flashOverlay(j.error, '', 'ARTWORK'); return; }
+    const cov = $('#edit-cover');
+    if (cov && j.cover) { cov.style.backgroundImage = `url('${j.cover}')`; cov.classList.remove('none'); }
+    await tick(true);
+    flashOverlay('Artwork applied', '', 'STEAMGRIDDB');
+  }
+
   /* the in-game-menu shortcut, worded for the pad that is actually connected */
   function menuGuide() {
     const name = ((DATA && DATA.pad_name) || (DATA && DATA.pads && DATA.pads.name) || '').trim();
@@ -792,6 +955,17 @@
             <span class="cfg-v ${hybrid ? 'on' : 'off'}">${hybrid ? 'ON' : 'OFF'}</span>
           </button>
         </div>
+        <div class="section-head">Artwork</div>
+        <div class="cfg-list">
+          ${(() => {
+            const sg = cfg.sgdb || {};
+            const on = !!(sg.api_key_set && sg.enabled !== false);
+            return `<div class="cfg-row" data-key="cfg-sgdb">
+              <span class="cfg-k">SteamGridDB <small>${on ? 'metadata + artwork auto-fill as games are added' : 'no API key yet — add one in Edit configuration'}</small></span>
+              <span class="cfg-v ${on ? 'on' : 'off'}">${on ? 'ON' : 'OFF'}</span>
+            </div>`;
+          })()}
+        </div>
         ${hybrid ? `
         <div class="section-head">Streaming (Moonlight)</div>
         <div class="cfg-list">
@@ -887,7 +1061,7 @@
 
   function renderConfig() {
     const c = DATA.config || {};
-    const ml = c.moonlight || {}, st = c.steam || {};
+    const ml = c.moonlight || {}, st = c.steam || {}, sg = c.sgdb || {};
     const field = (id, label, val, ph, type) => `
         <label class="cfg-field"><span>${esc(label)}</span>
           <input id="${id}" type="${type || 'text'}" value="${esc(val || '')}" placeholder="${esc(ph || '')}" spellcheck="false" autocomplete="off" autofocus="false">
@@ -907,6 +1081,7 @@
           ${field('cf-roms', 'ROM folder', c.rom_root, '~/roms')}
           ${field('cf-sid', 'SteamID64 (optional — hero art)', st.steam_id, '')}
           ${field('cf-skey', 'Steam Web API key (optional)', '', st.api_key_set ? '•••• already set' : 'not set', 'password')}
+          ${field('cf-sgdb', 'SteamGridDB API key (metadata + artwork)', '', sg.api_key_set ? '•••• already set' : 'not set', 'password')}
         </div>
         <div class="settings-actions">
           <button class="btn btn-primary focusable" data-key="cfg-save" data-action="save-config">Save configuration</button>
@@ -933,6 +1108,8 @@
     if (prt) patch.moonlight.port = prt;
     const sk = val('cf-skey');
     if (sk) patch.steam.api_key = sk;
+    const sgk = val('cf-sgdb');
+    if (sgk) patch.sgdb = { api_key: sgk };
     await postConfig(patch);
     hostTest = '';
     flashOverlay('Configuration saved', '', 'SETTINGS');
@@ -966,6 +1143,7 @@
     applyTheme(theme);
     if (view === 'systems') renderSystems();
     else if (view === 'games') renderGames();
+    else if (view === 'game') renderGame();
     else if (view === 'settings') renderSettings();
     else if (view === 'config') renderConfig();
     else renderHome();
@@ -1063,6 +1241,12 @@
     if (a === 'close-modal') { closeModal(); return; }
     if (a === 'back') { goBack(); return; }
     if (a === 'launch') { launch({ kind: 'game', system: el.dataset.system, rom: el.dataset.rom }); return; }
+    if (a === 'edit') { openEditor(el.dataset.system, el.dataset.rom); return; }
+    if (a === 'use-art') { useArt(el.dataset.url); return; }
+    if (a === 'more-art') { loadArt(false); return; }
+    if (a === 'search-art') { searchArt(); return; }
+    if (a === 'save-meta') { saveMeta(); return; }
+    if (a === 'refetch-art') { refetchArt(); return; }
     if (a === 'power') {
       if (el.dataset.power === 'desktop') { doPower('desktop'); }
       else openConfirm(el.dataset.power);
@@ -1087,6 +1271,7 @@
     if (modalOpen()) { if (gameMenu) closeGameMenu(true); else closeModal(); backTone(); return; }
     backTone();
     if (view === 'config') { view = 'settings'; render(); return; }
+    if (view === 'game') { view = 'games'; render(); return; }
     if (view === 'games') { view = 'systems'; render(); return; }
     if (view === 'systems' || view === 'settings') { view = 'home'; render(); return; }
   }

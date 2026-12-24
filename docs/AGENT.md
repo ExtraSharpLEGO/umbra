@@ -81,6 +81,25 @@ The Settings screen in the UI exposes the same: **Hybrid mode** (interface mode,
 Moonlight on/off, *Test connection*, a chip per system (toggle emulator on/off), and
 *Edit configuration…* (a form for room name, host, app, port, MAC, ROM root, Steam fields).
 
+**Metadata + artwork (SteamGridDB, 0.2.7-beta).** Config block `sgdb: {enabled: true, api_key: ""}`
+(env fallback `SGDB_API_KEY`; `config_public()` returns `api_key_set` only). With a key:
+`ensure_metadata()` (auto thread at startup and on `/api/rescan`, also kicked by a config patch that
+touches `sgdb.*`) walks every enabled system's files, and for each game without `sgdb_id` in
+`library.json` (`META_PATH`) does `GET /search/autocomplete/<clean_title>` → best name match
+(difflib, score ≥ 0.6) → stores `sgdb_id`, `sgdb_name`, `year` (from `release_date`), and `title`
+when it normalises to the same string; a game without a cover also gets the best portrait grid
+(`GET /grids/game/<id>?types=static&mimes=image/jpeg,image/png,image/webp&nsfw=false`, aspect
+0.45–0.85, closest to 2:3, ≥600px preferred) downloaded via `set_cover_from_url()` →
+`normalize_cover()` → `covers/<sys>/<md5(rom)[:10]>.png`. A miss is stored as `miss: <ts>` and not
+retried for 7 days (`SGDB_MISS_TTL`). `manual: true` (set by `POST /api/meta`) or `cover_manual`
+(set by `POST /api/art/use`) keeps the auto pass off that game. Requests are throttled to one per
+~1.05 s (SGDB rate limits). `GET /api/art?system&rom&offset&limit(15)&q` returns one page of
+candidates (cached 10 min per query in `_art_cache`); `POST /api/art/refetch` re-runs lookup +
+best-cover for one game. The UI: **select (A) / click on a card opens the game editor view**
+(`view='game'`, `renderGame()` — cover preview, title/year inputs, Save metadata, Re-fetch artwork,
+artwork search box, `.art-grid` with 15 tiles/page; scrolling the grid or focusing the last 3
+tiles calls `loadArt(false)` for the next page; clicking a tile posts `/api/art/use`).
+
 **Interface modes — `mode` (`hybrid` | `emulation`).** `hybrid` (default) = the home screen has
 both the Moonlight **PLAY ON PC** tile and the local emulation **GAMES** tile. `emulation` =
 emulation only: no PLAY ON PC tile (a single full-width GAMES tile, home focus defaults to it),

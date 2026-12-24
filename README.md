@@ -74,6 +74,16 @@ agent can set up or reconfigure a box over SSH.
 - **Box art on autopilot** — missing covers are fetched from
   [libretro-thumbnails](https://github.com/libretro-thumbnails) and normalised to a uniform
   3:4 portrait tile (blurred backdrop for square/landscape art).
+- **SteamGridDB metadata + artwork (optional, no key needed for libretro box art)** — with a free
+  [SteamGridDB API key](https://www.steamgriddb.com/profile/preferences/api) in `sgdb.api_key`, every
+  game as it is added gets its title/year looked up (matched to the game's name) and — if it has no
+  cover yet — its best 2:3 SteamGridDB grid as artwork. Hand-edited games and hand-picked covers are
+  never overwritten by the automatic pass.
+- **Select a game to edit it** — pressing **A** (or clicking a card) opens the game screen: a cover
+  preview, editable title + year, *Save metadata*, *Re-fetch artwork* (SteamGridDB lookup for the
+  title in the field), a SteamGridDB artwork search box and a paged artwork gallery (15 candidates
+  per page, more load as you scroll or step down the grid) — pick one to set the cover; **Play**
+  starts the game from there.
 - **21 themes** — the default **Umbra Signature** (violet), a pile of console homages
   (NES, SNES, N64, GameCube, Wii, DS, PS1, PS2, Xbox, Xbox 360, Game Boy, Atari, Switch, XMB)
   and classics (Carbon, Phosphor CRT, Sunset Grid, Windows 95, Amethyst, Beige Box).
@@ -233,6 +243,8 @@ override with `UMBRA_HOME=`). It is created on first run from
 | `systems.<key>` | `false` hides that system and refuses launches (i.e. switch an emulator off). |
 | `power.*` | Commands the power buttons run (`shutdown`, `reboot`); `allow_desktop` shows *Exit to desktop*. |
 | `covers.fetch` | `false` = never fetch box art from the network. |
+| `sgdb.api_key` | Free [SteamGridDB](https://www.steamgriddb.com/profile/preferences/api) API key. When set, every game added to a system gets its title/year looked up automatically and a missing cover is filled with its best 2:3 SteamGridDB grid. Also read from the `SGDB_API_KEY` environment variable. |
+| `sgdb.enabled` | `false` = keep the key but skip the automatic SteamGridDB pass. |
 | `input.game_menu` | `false` = disable the **Home + Start** in-game menu. |
 | `display.mode` | Kiosk: the KWin output mode Umbra pins for the TV on start (default `1920x1080@60`; `""` leaves the desktop's mode alone). Some 4K TVs tear on a 2560x1440 mode and are clean at 1080p — that is why the default is 1080p. |
 
@@ -272,6 +284,7 @@ Settings (from the home screen) is a controller-navigable screen containing:
   (the library and the systems grid update immediately).
 - **Edit configuration…** — a form for room name, Moonlight host/app/port/MAC, ROM folder and
   the optional Steam fields (type with a keyboard or from a browser — see below).
+- **Artwork** — SteamGridDB status (ON when an API key is set) — the key itself goes in *Edit configuration…*.
 - **System** — host diagnostics and *Rescan library*.
 
 ### Editing from a laptop/browser
@@ -314,6 +327,10 @@ python3 launcher.py --set moonlight.mac=aa:bb:cc:dd:ee:ff
 | `POST` | `/api/theme` | `{"theme": "ps2"}` — persists the theme. |
 | `POST` | `/api/rescan` | Rebuild the library and re-fetch missing covers. |
 | `POST` | `/api/power` | `{"action": "shutdown" | "restart" | "desktop"}`. |
+| `GET` | `/api/art?system=&rom=&offset=&limit=&q=` | Paged SteamGridDB artwork candidates for one game: `{enabled, query, total, offset, limit, has_more, items:[{url, thumb, w, h, game}]}` (default 15 per page). `q` overrides the search title. |
+| `POST` | `/api/art/use` | `{"system": "gba", "rom": "…", "url": "…"}` — download that artwork and set it as the game's cover (locks it from the auto pass). |
+| `POST` | `/api/art/refetch` | `{"system": "gba", "rom": "…", "title": "…"}` — re-run the SteamGridDB lookup (metadata + best cover) for that game. |
+| `POST` | `/api/meta` | `{"system": "gba", "rom": "…", "title": "…", "year": "…"}` — manual metadata edit (the automatic pass leaves it alone afterwards). |
 | `GET` | `/api/ping` | `{"ok": true, "version": "0.1.0-beta"}`. |
 
 ## Agentic setup (an AI agent over SSH)
