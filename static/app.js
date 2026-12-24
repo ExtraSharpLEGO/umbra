@@ -254,7 +254,7 @@
         data-action="launch" data-system="${esc(g._system || '')}" data-rom="${esc(g._rom || g.id)}" data-sys="${esc(g._system || '')}">
         <div class="cover">${g.cover ? cover : `<div class="placeholder">${esc(monogram(g.title))}</div>`}</div>
         <div class="card-title">${esc(g.title)}</div>
-        <div class="card-meta">${esc(g.year || (g._sysname || ''))}</div>
+        <div class="card-meta">${esc(g._when || g.year || (g._sysname || ''))}</div>
       </button>`;
   }
 
@@ -529,23 +529,25 @@
     const hostOn = DATA.host && DATA.host.online;
     const emuOnly = DATA.mode === 'emulation';
 
-    // top picks: one cover per system, max 14
-    let picks = [];
-    for (const s of withGames) {
-      const gs = (s.games || []).filter(g => g.cover).slice(0, 2);
-      gs.forEach(g => { g._system = s.key; g._sysname = s.short; g._rom = g.rom; picks.push(g); });
+    // Recently Played: DATA.recent is newest-first (server keeps 12), resolved to the library
+    // game so the card gets its cover; entries whose game/system is gone are dropped.
+    const gIndex = {};
+    for (const s of systems) (s.games || []).forEach(g => { gIndex[`${s.key}|${g.rom}`] = { ...g, _system: s.key, _sysname: s.short, _rom: g.rom }; });
+    const ago = (ts) => {
+      if (!ts) return '';
+      const d = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+      if (d < 60) return 'just now';
+      const m = Math.floor(d / 60); if (m < 60) return `${m}m ago`;
+      const h = Math.floor(m / 60); if (h < 24) return `${h}h ago`;
+      const dd = Math.floor(h / 24); if (dd < 7) return `${dd}d ago`;
+      return new Date(ts * 1000).toLocaleDateString();
+    };
+    const recentList = [];
+    for (const r of (DATA.recent || [])) {
+      const g = gIndex[`${r.system}|${r.rom}`];
+      if (!g) continue;
+      recentList.push({ ...g, title: g.title || r.title || g.rom, _when: ago(r.ts) });
     }
-    // recent first
-    const recent = (DATA.recent || []).map(r => `${r.system}|${r.rom}`);
-    picks.sort((a, b) => {
-      const ai = recent.indexOf(`${a._system}|${a._rom}`), bi = recent.indexOf(`${b._system}|${b._rom}`);
-      if (ai >= 0 && bi >= 0) return ai - bi;
-      if (ai >= 0) return -1; if (bi >= 0) return 1;
-      return 0;
-    });
-    picks = picks.slice(0, 14);
-    const reps = {};
-    picks.forEach(g => { if (!reps[g._system]) reps[g._system] = g; });
 
     // ---- diagonal cover carousels: Steam library (PLAY ON PC) + systems (GAMES) ----
     const shuffle = (arr) => {
@@ -621,8 +623,8 @@
     $('#main').innerHTML = `
       <section class="home${emuOnly ? ' home-emu' : ''}">
         ${hero}
-        ${picks.length ? `<div class="strip-head">Top Picks</div>
-        <div class="strip">${picks.map(g => cardHTML(g, 'pick')).join('')}</div>` : ''}
+        ${recentList.length ? `<div class="strip-head">Recently Played</div>
+        <div class="strip">${recentList.map(g => cardHTML(g, 'rec-' + g._system)).join('')}</div>` : ''}
       </section>`;
     scrollRestore(pendingScroll); pendingScroll = null;
     restoreFocus();

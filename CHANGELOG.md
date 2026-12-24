@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.6-beta — 2026-12-24
+
+### Changed — the home strip is now **Recently Played** instead of Top Picks
+- The strip under the hero tiles lists the games you actually played, newest first — straight from
+  the launcher's own `recent.json` history (written on every game exit, last 12), instead of the
+  old one-or-two-covers-per-system "Top Picks" selection.
+- Each card's meta line shows when it was played (`just now`, `42m ago`, `3h ago`, `2d ago`; a date
+  past a week). Games without box art still fall back to the title monogram.
+- History entries whose game or system is no longer in the library (system switched off, ROM
+  removed) are skipped; on a fresh install with no history the strip is simply hidden.
+
 ## 0.2.5-beta — 2026-12-24
 
 ### Added — Hybrid mode setting (hybrid vs emulation-only interface)
